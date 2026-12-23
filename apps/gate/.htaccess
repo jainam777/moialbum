@@ -1,0 +1,36 @@
+Options -Indexes
+AddType image/webp .webp
+AddType application/x-msgpack .msgpack
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Block direct access to sensitive files and internal directories
+  RewriteRule ^\.env - [F,L]
+  RewriteRule ^(\.auth_state|lib)/ - [F,L]
+
+  # Route auth API endpoints
+  RewriteRule ^api/auth/(session|request-otp|verify|logout)$ api/auth.php?action=$1 [QSA,L]
+
+  # Force ALL data/ and media/ requests through the PHP auth & range proxy
+  RewriteRule ^(data/.+|media/.+)$ api/media.php?path=$1 [QSA,L]
+</IfModule>
+
+<FilesMatch "^\.env">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  SetEnvIf Request_URI "/assets/" PUBLIC_IMMUTABLE
+  Header set Cache-Control "public, max-age=31536000, immutable" env=PUBLIC_IMMUTABLE
+
+  <FilesMatch "^(index\.html|sw\.js)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

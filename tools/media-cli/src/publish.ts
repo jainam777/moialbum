@@ -1,0 +1,106 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { Client } from 'basic-ftp';
+import type { VersionManifest } from '@moialbum/schema';
+
+export interface FtpsPublishConfig {
+  outputDir: string;
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  remoteDir: string;
+  secure?: boolean;
+  onProgress?: (msg: string) => void;
+}
+
+async function uploadDirIncremental(
+  client: Client,
+  localDir: string,
+  remoteDir: string,
+  log: (msg: string) => void
+): Promise<number> {
+  await client.ensureDir(remoteDir);
+  const remoteList = await client.list(remoteDir);
+  const remoteSizes = new Map<string, number>();
+  for (const item of remoteList) {
+    if (item.isFile) remoteSizes.set(item.name, item.size);
+  }
+
+  const entries = await fs.readdir(localDir, { withFileTypes: true });
+  let uploaded = 0;
+
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const localPath = path.join(localDir, entry.name);
+    const stat = await fs.stat(localPath);
+    if (remoteSizes.get(entry.name) === stat.size) {
+      continue; // Content-hashed file already on server
+    }
+    const remotePath = `${remoteDir}/${entry.name}`;
+    log(`Uploading ${remotePath}`);
+    await client.uploadFrom(localPath, remotePath);
+    uploaded++;
+  }
+
+  return uploaded;
+}
+
+/**
+ * Publishes built media and catalog over FTPS in safe order:
+ * 1. media/ (thumb, view, original)
+ * 2. data/catalog.<hash>.msgpack
+ * 3. data/version.json (last, so clients never see a missing catalog)
+ */
+export async function publishViaFtps(config: FtpsPublishConfig): Promise<{
+  uploadedMedia: number;
+}> {
+  const log = config.onProgress ?? (() => {});
+  const versionPath = path.join(config.outputDir, 'data', 'version.json');
+  const manifest = JSON.parse(
+    await fs.readFile(versionPath, 'utf8')
+  ) as VersionManifest;
+
+  const client = new Client();
+  const baseRemote = config.remoteDir.replace(/\/+$/, '');
+
+  try {
+    await client.access({
+      host: config.host,
+      port: config.port,
+      user: config.user,
+      password: config.password,
+      secure: config.secure ?? true,
+    });
+
+    let uploadedMedia = 0;
+    for (const tier of ['thumb', 'view', 'original'] as const) {
+      const localTierDir = path.join(config.outputDir, 'media', tier);
+      uploadedMedia += await uploadDirIncremental(
+        client,
+        localTierDir,
+        `${baseRemote}/media/${tier}`,
+        log
+      );
+    }
+
+    await client.ensureDir(`${baseRemote}/data`);
+    const localCatalogPath = path.join(
+      config.outputDir,
+      'data',
+      manifest.catalogFile
+    );
+    log(`Uploading ${baseRemote}/data/${manifest.catalogFile}`);
+    await client.uploadFrom(
+      localCatalogPath,
+      `${baseRemote}/data/${manifest.catalogFile}`
+    );
+
+    log(`Uploading ${baseRemote}/data/version.json`);
+    await client.uploadFrom(versionPath, `${baseRemote}/data/version.json`);
+
+    return { uploadedMedia };
+  } finally {
+    client.close();
+  }
+}

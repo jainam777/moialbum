@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+.env
+.env.*
+!.env.example
+*.msgpack
+.moialbum-cache/
+published/
+media/
+data/
+.DS_Store
+Thumbs.db
