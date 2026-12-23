@@ -2,8 +2,10 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
   CURRENT_SCHEMA_VERSION,
+  decodeCatalog,
   encodeCatalog,
   type Catalog,
+  type Collection,
   type MediaItem,
   type VersionManifest,
 } from '@moialbum/schema';
@@ -33,6 +35,7 @@ export interface BuildOptions {
   configPath?: string | null;
   albumTitle?: string;
   albumType?: string;
+  merge?: boolean;
   onProgress?: (msg: string) => void;
 }
 
@@ -158,45 +161,52 @@ export async function buildAlbum(options: BuildOptions): Promise<BuildResult> {
     log(`Processing [${file.kind}] ${file.relPath} -> ${id}`);
 
     let item: MediaItem;
-    if (file.kind === 'photo') {
-      const meta = await processPhoto({
-        srcPath: file.absPath,
-        ext: file.ext,
-        mtimeMs: file.mtimeMs,
-        id,
-        outMediaDir: mediaDir,
-      });
-      item = {
-        id,
-        kind: 'photo',
-        w: meta.w,
-        h: meta.h,
-        takenAt: meta.takenAt,
-        thumbHash: meta.thumbHash,
-        originalExt: meta.originalExt,
-        originalBytes: meta.originalBytes,
-        collections: [],
-      };
-    } else {
-      const meta = await processVideo({
-        srcPath: file.absPath,
-        ext: file.ext,
-        mtimeMs: file.mtimeMs,
-        id,
-        outMediaDir: mediaDir,
-      });
-      item = {
-        id,
-        kind: 'video',
-        w: meta.w,
-        h: meta.h,
-        takenAt: meta.takenAt,
-        duration: meta.duration,
-        thumbHash: meta.thumbHash,
-        originalExt: meta.originalExt,
-        originalBytes: meta.originalBytes,
-        collections: [],
-      };
+    try {
+      if (file.kind === 'photo') {
+        const meta = await processPhoto({
+          srcPath: file.absPath,
+          ext: file.ext,
+          mtimeMs: file.mtimeMs,
+          id,
+          outMediaDir: mediaDir,
+        });
+        item = {
+          id,
+          kind: 'photo',
+          w: meta.w,
+          h: meta.h,
+          takenAt: meta.takenAt,
+          thumbHash: meta.thumbHash,
+          originalExt: meta.originalExt,
+          originalBytes: meta.originalBytes,
+          collections: [],
+        };
+      } else {
+        const meta = await processVideo({
+          srcPath: file.absPath,
+          ext: file.ext,
+          mtimeMs: file.mtimeMs,
+          id,
+          outMediaDir: mediaDir,
+        });
+        item = {
+          id,
+          kind: 'video',
+          w: meta.w,
+          h: meta.h,
+          takenAt: meta.takenAt,
+          duration: meta.duration,
+          thumbHash: meta.thumbHash,
+          originalExt: meta.originalExt,
+          originalBytes: meta.originalBytes,
+          collections: [],
+        };
+      }
+    } catch (err) {
+      log(
+        `Warning: skipping ${file.relPath} (${err instanceof Error ? err.message : String(err)})`
+      );
+      continue;
     }
 
     processedCount++;
@@ -219,7 +229,45 @@ export async function buildAlbum(options: BuildOptions): Promise<BuildResult> {
   // Sort newest first for timeline display
   itemsWithRel.sort((a, b) => b.item.takenAt - a.item.takenAt);
 
-  const { items, collections } = resolveCollections(itemsWithRel, albumConfig);
+  let { items, collections } = resolveCollections(itemsWithRel, albumConfig);
+
+  if (options.merge) {
+    const versionPath = path.join(dataDir, 'version.json');
+    if (await exists(versionPath)) {
+      const prevManifest = JSON.parse(
+        await fs.readFile(versionPath, 'utf8')
+      ) as VersionManifest;
+      const prevCatalogPath = path.join(dataDir, prevManifest.catalogFile);
+      if (await exists(prevCatalogPath)) {
+        const prevCatalog = decodeCatalog(await fs.readFile(prevCatalogPath));
+
+        const itemMap = new Map<string, MediaItem>();
+        for (const prev of prevCatalog.items) {
+          itemMap.set(prev.id, prev);
+        }
+        for (const next of items) {
+          const existing = itemMap.get(next.id);
+          if (existing) {
+            const mergedCols = Array.from(
+              new Set([...existing.collections, ...next.collections])
+            );
+            itemMap.set(next.id, { ...next, collections: mergedCols });
+          } else {
+            itemMap.set(next.id, next);
+          }
+        }
+        items = Array.from(itemMap.values()).sort(
+          (a, b) => b.takenAt - a.takenAt
+        );
+
+        const colMap = new Map<string, Collection>();
+        for (const col of prevCatalog.collections) colMap.set(col.id, col);
+        for (const col of collections) colMap.set(col.id, col);
+        collections = Array.from(colMap.values());
+      }
+    }
+  }
+
   const generatedAt = Date.now();
   const catalog: Catalog = {
     schemaVersion: CURRENT_SCHEMA_VERSION,

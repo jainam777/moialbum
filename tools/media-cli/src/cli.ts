@@ -20,6 +20,7 @@ async function main(): Promise<void> {
     const configPath = configArg ? path.resolve(configArg) : undefined;
     const albumTitle = getFlag(args, '--album');
     const albumType = getFlag(args, '--type');
+    const merge = args.includes('--merge');
 
     const result = await buildAlbum({
       inputDir,
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
       configPath,
       albumTitle,
       albumType,
+      merge,
       onProgress: (msg) => console.log(msg),
     });
 
