@@ -36,6 +36,18 @@ jobs:
           cp -r apps/gate/lib deploy-staging/
           cp apps/gate/.htaccess deploy-staging/.htaccess
 
+      - name: Normalize FTPS target directory
+        env:
+          RAW_DIR: ${{ secrets.FTP_SERVER_DIR }}
+        run: |
+          DIR="${RAW_DIR:-/}"
+          case "$DIR" in
+            */) ;;
+            *) DIR="${DIR}/" ;;
+          esac
+          echo "FTP_SERVER_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "FTP_ASSETS_DIR=${DIR}assets/" >> "$GITHUB_ENV"
+
       - name: Upload assets first via FTPS
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -45,7 +57,7 @@ jobs:
           protocol: ftps
           port: 21
           local-dir: ./deploy-staging/assets/
-          server-dir: ${{ secrets.FTP_SERVER_DIR }}assets/
+          server-dir: ${{ env.FTP_ASSETS_DIR }}
           dangerous-clean-slate: false
 
       - name: Upload app shell and PHP gate via FTPS
@@ -57,7 +69,7 @@ jobs:
           protocol: ftps
           port: 21
           local-dir: ./deploy-staging/
-          server-dir: ${{ secrets.FTP_SERVER_DIR }}
+          server-dir: ${{ env.FTP_SERVER_DIR }}
           dangerous-clean-slate: false
           exclude: |
             **/.git*
