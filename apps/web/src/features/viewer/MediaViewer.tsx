@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { MediaItem } from '@moialbum/schema';
 import { formatBytes, formatDate } from '../../core/format.js';
 
@@ -24,6 +24,7 @@ export function MediaViewer({
   const originalHref = `media/original/${item.id}${item.originalExt}?download=1`;
 
   const [photoSrc, setPhotoSrc] = useState(thumbSrc);
+  const touchStartX = useRef<number | null>(null);
 
   // Show thumbnail immediately, then swap to full view after img.decode()
   useEffect(() => {
@@ -68,38 +69,56 @@ export function MediaViewer({
     return () => window.removeEventListener('keydown', onKey);
   }, [index, items.length, onChangeIndex, onClose]);
 
+  const handleTouchStart = (e: TouchEvent) => {
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: TouchEvent) => {
+    if (touchStartX.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+    const dx = endX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(dx) < 50) return;
+    if (dx > 0 && index > 0) onChangeIndex(index - 1);
+    if (dx < 0 && index < items.length - 1) onChangeIndex(index + 1);
+  };
+
   return (
-    <div class="viewer" role="dialog" aria-modal="true">
-      <div class="viewerBar">
-        <span class="count">
-          {formatDate(item.takenAt)} · {item.w}×{item.h}
-        </span>
+    <div class="viewer" role="dialog" aria-modal="true" aria-label="Media viewer">
+      <header class="viewerBar">
+        <div class="viewerMeta">
+          <span class="viewerCounter">
+            {index + 1} / {items.length}
+          </span>
+          <span class="count">
+            {formatDate(item.takenAt)} · {item.w}×{item.h}
+          </span>
+        </div>
         <div class="actions">
           <a
             class="btn btnPrimary"
             href={originalHref}
             download={`moialbum-${item.id}${item.originalExt}`}
           >
-            Download original ({formatBytes(item.originalBytes)})
+            <span class="hideSm">Download </span>
+            {formatBytes(item.originalBytes)}
           </a>
-          <button type="button" class="btn" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </div>
-
-      <div class="viewerStage">
-        {index > 0 && (
           <button
             type="button"
-            class="navBtn navPrev"
-            onClick={() => onChangeIndex(index - 1)}
-            aria-label="Previous"
+            class="btn btnIcon"
+            onClick={onClose}
+            aria-label="Close viewer"
           >
-            ‹
+            ✕
           </button>
-        )}
+        </div>
+      </header>
 
+      <div
+        class="viewerStage"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
         {item.kind === 'video' ? (
           <video
             key={item.id}
@@ -114,6 +133,16 @@ export function MediaViewer({
           <img class="viewerMedia" src={photoSrc} alt="" />
         )}
 
+        {index > 0 && (
+          <button
+            type="button"
+            class="navBtn navPrev"
+            onClick={() => onChangeIndex(index - 1)}
+            aria-label="Previous"
+          >
+            ‹
+          </button>
+        )}
         {index < items.length - 1 && (
           <button
             type="button"
