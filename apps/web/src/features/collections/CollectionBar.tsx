@@ -86,7 +86,7 @@ export function CollectionBar({
               }
             >
               <img
-                src={`/media/thumb/${col.coverId}.webp`}
+                src={`media/thumb/${col.coverId}.webp`}
                 width={28}
                 height={28}
                 decoding="async"

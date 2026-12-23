@@ -9,7 +9,7 @@ export class StaticCatalogRepo implements CatalogRepository {
 
   async load(): Promise<{ version: string; catalog: Catalog }> {
     const manifest = await this.fetchManifest();
-    const res = await fetch(`/data/${manifest.catalogFile}`, {
+    const res = await fetch(`data/${manifest.catalogFile}`, {
       credentials: 'same-origin',
     });
     if (!res.ok) {
@@ -23,7 +23,7 @@ export class StaticCatalogRepo implements CatalogRepository {
   }
 
   private async fetchManifest(): Promise<VersionManifest> {
-    const res = await fetch('/data/version.json', {
+    const res = await fetch('data/version.json', {
       credentials: 'same-origin',
       cache: 'no-cache',
     });

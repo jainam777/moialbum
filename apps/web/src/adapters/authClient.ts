@@ -13,7 +13,7 @@ async function parseJson<T>(res: Response): Promise<T> {
 }
 
 export async function getSession(): Promise<AuthSession> {
-  const res = await fetch('/api/auth/session', {
+  const res = await fetch('api/auth/session', {
     credentials: 'same-origin',
     cache: 'no-store',
   });
@@ -21,7 +21,7 @@ export async function getSession(): Promise<AuthSession> {
 }
 
 export async function requestOtp(email: string): Promise<void> {
-  const res = await fetch('/api/auth/request-otp', {
+  const res = await fetch('api/auth/request-otp', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
@@ -35,7 +35,7 @@ export async function verifyOtp(
   otp: string,
   familyName: string
 ): Promise<AuthSession> {
-  const res = await fetch('/api/auth/verify', {
+  const res = await fetch('api/auth/verify', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
@@ -45,7 +45,7 @@ export async function verifyOtp(
 }
 
 export async function logout(): Promise<void> {
-  await fetch('/api/auth/logout', {
+  await fetch('api/auth/logout', {
     method: 'POST',
     credentials: 'same-origin',
   });

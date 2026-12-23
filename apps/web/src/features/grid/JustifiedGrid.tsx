@@ -106,7 +106,7 @@ export function JustifiedGrid({ items, onSelect }: JustifiedGridProps) {
                 }
               >
                 <img
-                  src={`/media/thumb/${tile.item.id}.webp`}
+                  src={`media/thumb/${tile.item.id}.webp`}
                   width={tile.w}
                   height={tile.h}
                   decoding="async"

@@ -16,12 +16,12 @@ export function MediaViewer({
   onClose,
 }: MediaViewerProps) {
   const item = items[index];
-  const thumbSrc = `/media/thumb/${item.id}.webp`;
+  const thumbSrc = `media/thumb/${item.id}.webp`;
   const viewSrc =
     item.kind === 'video'
-      ? `/media/view/${item.id}.mp4`
-      : `/media/view/${item.id}.webp`;
-  const originalHref = `/media/original/${item.id}${item.originalExt}?download=1`;
+      ? `media/view/${item.id}.mp4`
+      : `media/view/${item.id}.webp`;
+  const originalHref = `media/original/${item.id}${item.originalExt}?download=1`;
 
   const [photoSrc, setPhotoSrc] = useState(thumbSrc);
 
@@ -47,7 +47,7 @@ export function MediaViewer({
       const neighbor = items[index + offset];
       if (neighbor && neighbor.kind === 'photo') {
         const pre = new Image();
-        pre.src = `/media/view/${neighbor.id}.webp`;
+        pre.src = `media/view/${neighbor.id}.webp`;
       }
     }
 

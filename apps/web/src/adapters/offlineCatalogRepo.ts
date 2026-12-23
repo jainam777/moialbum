@@ -55,7 +55,7 @@ export function scheduleIdleThumbPrefetch(
       idx += BATCH;
       await Promise.allSettled(
         slice.map((id) =>
-          fetch(`/media/thumb/${id}.webp`, { credentials: 'same-origin' })
+          fetch(`media/thumb/${id}.webp`, { credentials: 'same-origin' })
         )
       );
       scheduleNext();

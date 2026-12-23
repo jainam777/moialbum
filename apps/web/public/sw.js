@@ -2,9 +2,13 @@ const SHELL_CACHE = 'moialbum-shell-v1';
 const MEDIA_CACHE = 'moialbum-media-v1';
 const DATA_CACHE = 'moialbum-data-v1';
 
+const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(['/', '/index.html']))
+    caches.open(SHELL_CACHE).then((cache) =>
+      cache.addAll([`${SCOPE_PATH}/`, `${SCOPE_PATH}/index.html`])
+    )
   );
   self.skipWaiting();
 });
@@ -56,26 +60,30 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  const relPath = url.pathname.startsWith(SCOPE_PATH)
+    ? url.pathname.slice(SCOPE_PATH.length)
+    : url.pathname;
+
   // Never cache auth endpoints, originals, or HTTP Range requests (video streaming)
   if (
-    url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/media/original/') ||
+    relPath.startsWith('/api/') ||
+    relPath.startsWith('/media/original/') ||
     req.headers.has('range')
   ) {
     return;
   }
 
   // Network-first for version.json
-  if (url.pathname === '/data/version.json') {
+  if (relPath === '/data/version.json') {
     event.respondWith(networkFirst(req, DATA_CACHE));
     return;
   }
 
   // Cache-first for immutable content-hashed media & catalog
   if (
-    url.pathname.startsWith('/media/thumb/') ||
-    (url.pathname.startsWith('/media/view/') && url.pathname.endsWith('.webp')) ||
-    url.pathname.startsWith('/data/catalog.')
+    relPath.startsWith('/media/thumb/') ||
+    (relPath.startsWith('/media/view/') && relPath.endsWith('.webp')) ||
+    relPath.startsWith('/data/catalog.')
   ) {
     event.respondWith(cacheFirst(req, MEDIA_CACHE));
     return;
@@ -83,9 +91,9 @@ self.addEventListener('fetch', (event) => {
 
   // App shell & /assets/
   if (
-    url.pathname === '/' ||
-    url.pathname === '/index.html' ||
-    url.pathname.startsWith('/assets/')
+    relPath === '/' ||
+    relPath === '/index.html' ||
+    relPath.startsWith('/assets/')
   ) {
     event.respondWith(cacheFirst(req, SHELL_CACHE));
   }
