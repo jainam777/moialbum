@@ -21,8 +21,8 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: npm test
       - run: npm run build
+      - run: npm test
       - run: npm run check:budget
 
       - name: Stage deployment bundle
