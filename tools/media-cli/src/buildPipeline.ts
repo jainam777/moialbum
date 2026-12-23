@@ -31,6 +31,8 @@ export interface BuildOptions {
   inputDir: string;
   outputDir: string;
   configPath?: string | null;
+  albumTitle?: string;
+  albumType?: string;
   onProgress?: (msg: string) => void;
 }
 
@@ -105,6 +107,20 @@ export async function buildAlbum(options: BuildOptions): Promise<BuildResult> {
         ? defaultConfigPath
         : null;
   const albumConfig = await loadAlbumConfig(configPath);
+  if (options.albumTitle) {
+    const slug = options.albumTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'album';
+    if (!albumConfig.collections.some((c) => c.id === slug)) {
+      albumConfig.collections.push({
+        id: slug,
+        type: options.albumType ?? 'vacation',
+        title: options.albumTitle,
+        files: ['**/*'],
+      });
+    }
+  }
 
   const itemsWithRel: ItemWithRelPath[] = [];
   let processedCount = 0;

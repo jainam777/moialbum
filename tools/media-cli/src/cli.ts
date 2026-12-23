@@ -18,11 +18,15 @@ async function main(): Promise<void> {
     const outputDir = path.resolve(getFlag(args, '--output') ?? './published');
     const configArg = getFlag(args, '--config');
     const configPath = configArg ? path.resolve(configArg) : undefined;
+    const albumTitle = getFlag(args, '--album');
+    const albumType = getFlag(args, '--type');
 
     const result = await buildAlbum({
       inputDir,
       outputDir,
       configPath,
+      albumTitle,
+      albumType,
       onProgress: (msg) => console.log(msg),
     });
 

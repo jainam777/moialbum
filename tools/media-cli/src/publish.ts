@@ -15,13 +15,14 @@ export interface FtpsPublishConfig {
 }
 
 async function uploadDirIncremental(
-  client: Client,
+  connect: () => Promise<Client>,
+  getClient: () => Client,
   localDir: string,
   remoteDir: string,
   log: (msg: string) => void
 ): Promise<number> {
-  await client.ensureDir(remoteDir);
-  const remoteList = await client.list(remoteDir);
+  await getClient().ensureDir(remoteDir);
+  const remoteList = await getClient().list(remoteDir);
   const remoteSizes = new Map<string, number>();
   for (const item of remoteList) {
     if (item.isFile) remoteSizes.set(item.name, item.size);
@@ -38,9 +39,19 @@ async function uploadDirIncremental(
       continue; // Content-hashed file already on server
     }
     const remotePath = `${remoteDir}/${entry.name}`;
-    log(`Uploading ${remotePath}`);
-    await client.uploadFrom(localPath, remotePath);
-    uploaded++;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        log(`Uploading ${remotePath}`);
+        await getClient().uploadFrom(localPath, remotePath);
+        uploaded++;
+        break;
+      } catch (err) {
+        if (attempt === 3) throw err;
+        log(`Reconnecting FTPS after error (${(err as Error).message})...`);
+        await connect();
+        await getClient().ensureDir(remoteDir);
+      }
+    }
   }
 
   return uploaded;
@@ -61,23 +72,34 @@ export async function publishViaFtps(config: FtpsPublishConfig): Promise<{
     await fs.readFile(versionPath, 'utf8')
   ) as VersionManifest;
 
-  const client = new Client();
+  let client = new Client();
   const baseRemote = config.remoteDir.replace(/\/+$/, '');
 
-  try {
+  const connect = async (): Promise<Client> => {
+    client.close();
+    client = new Client();
     await client.access({
       host: config.host,
       port: config.port,
       user: config.user,
       password: config.password,
       secure: config.secure ?? true,
+      secureOptions: {
+        rejectUnauthorized: process.env.FTPS_REJECT_UNAUTHORIZED !== 'false',
+      },
     });
+    return client;
+  };
+
+  try {
+    await connect();
 
     let uploadedMedia = 0;
     for (const tier of ['thumb', 'view', 'original'] as const) {
       const localTierDir = path.join(config.outputDir, 'media', tier);
       uploadedMedia += await uploadDirIncremental(
-        client,
+        connect,
+        () => client,
         localTierDir,
         `${baseRemote}/media/${tier}`,
         log
