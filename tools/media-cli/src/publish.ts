@@ -14,22 +14,50 @@ export interface FtpsPublishConfig {
   onProgress?: (msg: string) => void;
 }
 
-async function uploadDirIncremental(
-  connect: () => Promise<Client>,
-  getClient: () => Client,
+function formatDurationShort(ms: number): string {
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+function renderProgressBar(
+  done: number,
+  total: number,
+  startedAt: number,
+  label: string
+): string {
+  const width = 20;
+  const ratio = total > 0 ? Math.min(1, done / total) : 1;
+  const filled = Math.round(ratio * width);
+  const bar = '#'.repeat(filled) + '-'.repeat(width - filled);
+  const pending = Math.max(0, total - done);
+  const elapsedMs = Date.now() - startedAt;
+  const etaMs = done > 0 ? (elapsedMs / done) * pending : 0;
+  const etaText = done > 0 ? formatDurationShort(etaMs) : '--';
+  return `[${bar}] ${done}/${total} (${pending} pending) | elapsed ${formatDurationShort(elapsedMs)} | eta ${etaText} | ${label}`;
+}
+
+interface PendingUpload {
+  localPath: string;
+  remoteDir: string;
+  remotePath: string;
+}
+
+async function collectPendingUploads(
+  client: Client,
   localDir: string,
-  remoteDir: string,
-  log: (msg: string) => void
-): Promise<number> {
-  await getClient().ensureDir(remoteDir);
-  const remoteList = await getClient().list(remoteDir);
+  remoteDir: string
+): Promise<PendingUpload[]> {
+  await client.ensureDir(remoteDir);
+  const remoteList = await client.list(remoteDir);
   const remoteSizes = new Map<string, number>();
   for (const item of remoteList) {
     if (item.isFile) remoteSizes.set(item.name, item.size);
   }
 
   const entries = await fs.readdir(localDir, { withFileTypes: true });
-  let uploaded = 0;
+  const pending: PendingUpload[] = [];
 
   for (const entry of entries) {
     if (!entry.isFile()) continue;
@@ -38,23 +66,14 @@ async function uploadDirIncremental(
     if (remoteSizes.get(entry.name) === stat.size) {
       continue; // Content-hashed file already on server
     }
-    const remotePath = `${remoteDir}/${entry.name}`;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        log(`Uploading ${remotePath}`);
-        await getClient().uploadFrom(localPath, remotePath);
-        uploaded++;
-        break;
-      } catch (err) {
-        if (attempt === 3) throw err;
-        log(`Reconnecting FTPS after error (${(err as Error).message})...`);
-        await connect();
-        await getClient().ensureDir(remoteDir);
-      }
-    }
+    pending.push({
+      localPath,
+      remoteDir,
+      remotePath: `${remoteDir}/${entry.name}`,
+    });
   }
 
-  return uploaded;
+  return pending;
 }
 
 /**
@@ -94,16 +113,42 @@ export async function publishViaFtps(config: FtpsPublishConfig): Promise<{
   try {
     await connect();
 
-    let uploadedMedia = 0;
+    const queue: PendingUpload[] = [];
     for (const tier of ['thumb', 'view', 'original'] as const) {
       const localTierDir = path.join(config.outputDir, 'media', tier);
-      uploadedMedia += await uploadDirIncremental(
-        connect,
-        () => client,
+      const tierPending = await collectPendingUploads(
+        client,
         localTierDir,
-        `${baseRemote}/media/${tier}`,
-        log
+        `${baseRemote}/media/${tier}`
       );
+      queue.push(...tierPending);
+    }
+
+    const total = queue.length;
+    const startedAt = Date.now();
+    let uploadedMedia = 0;
+
+    for (const item of queue) {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          await client.uploadFrom(item.localPath, item.remotePath);
+          uploadedMedia++;
+          log(
+            renderProgressBar(
+              uploadedMedia,
+              total,
+              startedAt,
+              item.remotePath
+            )
+          );
+          break;
+        } catch (err) {
+          if (attempt === 3) throw err;
+          log(`Reconnecting FTPS after error (${(err as Error).message})...`);
+          await connect();
+          await client.ensureDir(item.remoteDir);
+        }
+      }
     }
 
     await client.ensureDir(`${baseRemote}/data`);

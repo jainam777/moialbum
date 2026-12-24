@@ -90,6 +90,30 @@ async function hasAllOutputs(
   return thumbOk && viewOk && origOk;
 }
 
+function formatDurationShort(ms: number): string {
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+function renderProgressBar(
+  done: number,
+  total: number,
+  startedAt: number,
+  label: string
+): string {
+  const width = 20;
+  const ratio = total > 0 ? Math.min(1, done / total) : 1;
+  const filled = Math.round(ratio * width);
+  const bar = '#'.repeat(filled) + '-'.repeat(width - filled);
+  const pending = Math.max(0, total - done);
+  const elapsedMs = Date.now() - startedAt;
+  const etaMs = done > 0 ? (elapsedMs / done) * pending : 0;
+  const etaText = done > 0 ? formatDurationShort(etaMs) : '--';
+  return `[${bar}] ${done}/${total} (${pending} pending) | elapsed ${formatDurationShort(elapsedMs)} | eta ${etaText} | ${label}`;
+}
+
 /**
  * Incrementally builds thumbs, views, GPS-stripped originals,
  * MessagePack catalog, and version.json.
@@ -128,6 +152,8 @@ export async function buildAlbum(options: BuildOptions): Promise<BuildResult> {
   const itemsWithRel: ItemWithRelPath[] = [];
   let processedCount = 0;
   let skippedCount = 0;
+  let completedCount = 0;
+  const startedAt = Date.now();
 
   for (const file of files) {
     const cached = cache[file.relPath];
@@ -138,6 +164,7 @@ export async function buildAlbum(options: BuildOptions): Promise<BuildResult> {
       (await hasAllOutputs(mediaDir, cached, file.kind))
     ) {
       skippedCount++;
+      completedCount++;
       nextCache[file.relPath] = cached;
       itemsWithRel.push({
         relPath: file.relPath,
@@ -158,7 +185,6 @@ export async function buildAlbum(options: BuildOptions): Promise<BuildResult> {
     }
 
     const id = await hashFile(file.absPath);
-    log(`Processing [${file.kind}] ${file.relPath} -> ${id}`);
 
     let item: MediaItem;
     try {
@@ -203,6 +229,7 @@ export async function buildAlbum(options: BuildOptions): Promise<BuildResult> {
         };
       }
     } catch (err) {
+      completedCount++;
       log(
         `Warning: skipping ${file.relPath} (${err instanceof Error ? err.message : String(err)})`
       );
@@ -210,6 +237,8 @@ export async function buildAlbum(options: BuildOptions): Promise<BuildResult> {
     }
 
     processedCount++;
+    completedCount++;
+    log(renderProgressBar(completedCount, files.length, startedAt, file.relPath));
     nextCache[file.relPath] = {
       mtimeMs: file.mtimeMs,
       size: file.size,
