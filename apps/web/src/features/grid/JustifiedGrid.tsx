@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { thumbHashToDataURL } from 'thumbhash';
 import type { MediaItem } from '@moialbum/schema';
+import type { GridDensity } from '../../core/collections.js';
 import { computeJustifiedLayout, getVisibleRows } from '../../core/layout.js';
 import { formatDuration } from '../../core/format.js';
 
 interface JustifiedGridProps {
   items: MediaItem[];
+  density?: GridDensity;
   onSelect: (index: number) => void;
 }
 
@@ -19,7 +21,18 @@ function getPlaceholderUrl(item: MediaItem): string {
   return url ?? '';
 }
 
-export function JustifiedGrid({ items, onSelect }: JustifiedGridProps) {
+function getTargetHeight(width: number, density: GridDensity): number {
+  const mobile = width < 640;
+  if (density === 'compact') return mobile ? 115 : 165;
+  if (density === 'large') return mobile ? 210 : 300;
+  return mobile ? 150 : 220;
+}
+
+export function JustifiedGrid({
+  items,
+  density = 'comfortable',
+  onSelect,
+}: JustifiedGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(960);
   const [scrollTop, setScrollTop] = useState(0);
@@ -63,7 +76,7 @@ export function JustifiedGrid({ items, onSelect }: JustifiedGridProps) {
     };
   }, []);
 
-  const targetHeight = width < 600 ? 150 : 220;
+  const targetHeight = getTargetHeight(width, density);
   const layout = useMemo(
     () => computeJustifiedLayout(items, width, targetHeight, 6),
     [items, width, targetHeight]
@@ -75,7 +88,7 @@ export function JustifiedGrid({ items, onSelect }: JustifiedGridProps) {
   );
 
   if (items.length === 0) {
-    return <p class="empty">No photos or videos in this view.</p>;
+    return <p class="empty">No photos or videos match this filter.</p>;
   }
 
   return (

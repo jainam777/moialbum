@@ -18,7 +18,7 @@ const sampleCatalog: Catalog = {
       kind: 'photo',
       w: 1600,
       h: 1200,
-      takenAt: 1735000000000,
+      takenAt: Date.parse('2025-01-10T10:00:00Z'),
       thumbHash: new Uint8Array([1]),
       originalExt: '.jpg',
       originalBytes: 1000,
@@ -29,7 +29,7 @@ const sampleCatalog: Catalog = {
       kind: 'video',
       w: 1920,
       h: 1080,
-      takenAt: 1734900000000,
+      takenAt: Date.parse('2024-11-01T10:00:00Z'),
       duration: 15,
       thumbHash: new Uint8Array([2]),
       originalExt: '.mp4',
@@ -41,7 +41,7 @@ const sampleCatalog: Catalog = {
       kind: 'photo',
       w: 1200,
       h: 1600,
-      takenAt: 1734800000000,
+      takenAt: Date.parse('2023-05-01T10:00:00Z'),
       thumbHash: new Uint8Array([3]),
       originalExt: '.jpg',
       originalBytes: 800,
@@ -63,7 +63,7 @@ describe('collection grouping and filtering', () => {
     expect(groups[0].collections[0].count).toBe(1);
   });
 
-  it('filters by collection, type, and media kind', () => {
+  it('filters by collection, type, media kind, searchQuery, and sortOrder', () => {
     expect(
       filterMediaItems(sampleCatalog, {
         collectionId: null,
@@ -82,10 +82,20 @@ describe('collection grouping and filtering', () => {
 
     expect(
       filterMediaItems(sampleCatalog, {
-        collectionId: 'independent',
-        typeFilter: 'independent',
-        kind: 'photo',
+        collectionId: null,
+        typeFilter: null,
+        kind: 'all',
+        searchQuery: '2023',
       }).map((i) => i.id)
     ).toEqual(['p2']);
+
+    expect(
+      filterMediaItems(sampleCatalog, {
+        collectionId: null,
+        typeFilter: null,
+        kind: 'all',
+        sortOrder: 'oldest',
+      }).map((i) => i.id)
+    ).toEqual(['p2', 'v1', 'p1']);
   });
 });

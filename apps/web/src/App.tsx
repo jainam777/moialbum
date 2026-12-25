@@ -6,22 +6,50 @@ import {
   bootCatalog,
   scheduleIdleThumbPrefetch,
 } from './adapters/offlineCatalogRepo.js';
-import { filterMediaItems, groupCollectionsByType } from './core/collections.js';
-import { formatBytes } from './core/format.js';
+import {
+  filterMediaItems,
+  groupCollectionsByType,
+  type GridDensity,
+  type SortOrder,
+} from './core/collections.js';
 import { AuthGate } from './features/auth/AuthGate.js';
-import { CollectionBar } from './features/collections/CollectionBar.js';
+import { FilterBar } from './features/collections/FilterBar.js';
 import { JustifiedGrid } from './features/grid/JustifiedGrid.js';
+import { Navbar } from './features/nav/Navbar.js';
+import { Sidebar } from './features/nav/Sidebar.js';
 import { MediaViewer } from './features/viewer/MediaViewer.js';
+
+function getInitialTheme(): 'light' | 'dark' {
+  try {
+    const saved = localStorage.getItem('moialbum-theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {}
+  return 'light';
+}
 
 export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
   const [activeType, setActiveType] = useState<string | null>(null);
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
   const [kindFilter, setKindFilter] = useState<MediaKind | 'all'>('all');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
+  const [density, setDensity] = useState<GridDensity>('comfortable');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [storageUsed, setStorageUsed] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('moialbum-theme', theme);
+    } catch {}
+  }, [theme]);
 
   useEffect(() => {
     getSession()
@@ -50,6 +78,13 @@ export function App() {
     bootCatalog((_version, nextCatalog, updated) => {
       setCatalog(nextCatalog);
       refreshEstimate();
+
+      // Open deep-linked ?photo=<id> automatically once authenticated
+      const photoParam = new URLSearchParams(window.location.search).get('photo');
+      if (photoParam) {
+        const idx = nextCatalog.items.findIndex((i) => i.id === photoParam);
+        if (idx !== -1) setViewerIndex(idx);
+      }
 
       if (updated && navigator.serviceWorker?.controller) {
         navigator.serviceWorker.controller.postMessage({
@@ -80,8 +115,24 @@ export function App() {
       collectionId: activeCollectionId,
       typeFilter: activeType,
       kind: kindFilter,
+      sortOrder,
+      searchQuery,
     });
-  }, [catalog, activeCollectionId, activeType, kindFilter]);
+  }, [catalog, activeCollectionId, activeType, kindFilter, sortOrder, searchQuery]);
+
+  const viewTitle = useMemo(() => {
+    if (!catalog) return 'All Memories';
+    if (activeCollectionId) {
+      return (
+        catalog.collections.find((c) => c.id === activeCollectionId)?.title ??
+        'Album'
+      );
+    }
+    if (activeType) {
+      return groups.find((g) => g.type === activeType)?.label ?? activeType;
+    }
+    return 'All Memories';
+  }, [catalog, activeCollectionId, activeType, groups]);
 
   const handleClearOffline = async () => {
     await clearOfflineData();
@@ -100,7 +151,7 @@ export function App() {
   if (session === null) {
     return (
       <main class="authWrap">
-        <p class="count">Checking session…</p>
+        <p class="metaText">Checking session…</p>
       </main>
     );
   }
@@ -110,78 +161,92 @@ export function App() {
   }
 
   return (
-    <>
-      <header class="topbar">
-        <div class="brand">
-          <h1>MoiAlbum</h1>
+    <div class="appShell">
+      <Navbar
+        session={session}
+        searchQuery={searchQuery}
+        onSearchChange={(q) => {
+          setSearchQuery(q);
+          setViewerIndex(null);
+        }}
+        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        theme={theme}
+        onToggleTheme={() =>
+          setTheme((t) => (t === 'light' ? 'dark' : 'light'))
+        }
+        storageUsed={storageUsed}
+        onClearOffline={handleClearOffline}
+        onLogout={handleLogout}
+      />
+
+      <div class="appBody">
+        {catalog && (
+          <Sidebar
+            open={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+            totalCount={catalog.items.length}
+            groups={groups}
+            activeType={activeType}
+            activeCollectionId={activeCollectionId}
+            onSelectAll={() => {
+              setActiveType(null);
+              setActiveCollectionId(null);
+              setViewerIndex(null);
+            }}
+            onSelectType={(t) => {
+              setActiveType(t);
+              setActiveCollectionId(null);
+              setViewerIndex(null);
+            }}
+            onSelectCollection={(t, id) => {
+              setActiveType(t);
+              setActiveCollectionId(id);
+              setViewerIndex(null);
+            }}
+          />
+        )}
+
+        <main class="mainContent">
           {catalog && (
-            <span class="count">
-              {visibleItems.length}
-              {visibleItems.length !== catalog.items.length
-                ? ` / ${catalog.items.length}`
-                : ''}{' '}
-              items
-            </span>
+            <FilterBar
+              title={viewTitle}
+              count={visibleItems.length}
+              kindFilter={kindFilter}
+              sortOrder={sortOrder}
+              density={density}
+              onSelectKind={(k) => {
+                setKindFilter(k);
+                setViewerIndex(null);
+              }}
+              onSelectSort={(s) => {
+                setSortOrder(s);
+                setViewerIndex(null);
+              }}
+              onSelectDensity={setDensity}
+            />
           )}
-        </div>
-        <div class="actions">
-          {session.familyName && <span class="count">{session.familyName}</span>}
-          <button
-            type="button"
-            class="btn"
-            onClick={handleClearOffline}
-            title={
-              storageUsed !== null
-                ? `Offline cache: ${formatBytes(storageUsed)}`
-                : 'Clear cached photos'
-            }
-          >
-            Clear offline
-            {storageUsed !== null && storageUsed > 0
-              ? ` (${formatBytes(storageUsed)})`
-              : ''}
-          </button>
-          <button type="button" class="btn" onClick={handleLogout}>
-            Sign out
-          </button>
-        </div>
-      </header>
 
-      {catalog && (
-        <CollectionBar
-          groups={groups}
-          activeType={activeType}
-          activeCollectionId={activeCollectionId}
-          kindFilter={kindFilter}
-          onSelectType={(t) => {
-            setActiveType(t);
-            setViewerIndex(null);
-          }}
-          onSelectCollection={(id) => {
-            setActiveCollectionId(id);
-            setViewerIndex(null);
-          }}
-          onSelectKind={(k) => {
-            setKindFilter(k);
-            setViewerIndex(null);
-          }}
-        />
-      )}
+          {error && <p class="empty errorMsg">{error}</p>}
+          {!error && !catalog && <p class="empty">Loading catalog…</p>}
+          {catalog && (
+            <JustifiedGrid
+              items={visibleItems}
+              density={density}
+              onSelect={setViewerIndex}
+            />
+          )}
+        </main>
+      </div>
 
-      {error && <p class="empty errorMsg">{error}</p>}
-      {!error && !catalog && <p class="empty">Loading catalog…</p>}
-      {catalog && (
-        <JustifiedGrid items={visibleItems} onSelect={setViewerIndex} />
-      )}
-
-      {catalog && viewerIndex !== null && (
+      {catalog && viewerIndex !== null && visibleItems[viewerIndex] && (
         <MediaViewer
           items={visibleItems}
+          collections={catalog.collections}
           index={viewerIndex}
           onChangeIndex={setViewerIndex}
           onClose={() => setViewerIndex(null)}
         />
       )}
-    </>
+    </div>
   );
 }

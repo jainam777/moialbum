@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { requestOtp, verifyOtp, type AuthSession } from '../../adapters/authClient.js';
+import { Logo } from '../../ui/Logo.js';
 
 interface AuthGateProps {
   onAuthenticated: (session: AuthSession) => void;
@@ -49,15 +50,27 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
     <main class="authWrap">
       <section class="authCard" aria-labelledby="auth-title">
         <header class="authHeader">
-          <div class="authBadgeRow">
-            <span class="authBadge">Private Family Album</span>
-            <span class="count">{step === 'email' ? 'Step 1 of 2' : 'Step 2 of 2'}</span>
+          <div class="authTopRow">
+            <Logo size={32} />
+            <span class="pillBadge">Private Vault</span>
           </div>
-          <h1 id="auth-title">MoiAlbum</h1>
+
+          <div class="stepPills" aria-label="Sign-in steps">
+            <span class={`stepPill ${step === 'email' ? 'stepPillActive' : ''}`}>
+              1. Email
+            </span>
+            <span class={`stepPill ${step === 'verify' ? 'stepPillActive' : ''}`}>
+              2. OTP & Family Name
+            </span>
+          </div>
+
+          <h1 id="auth-title" class="authTitle">
+            {step === 'email' ? 'Sign in to your memories' : 'Verify your identity'}
+          </h1>
           <p class="authSub">
             {step === 'email'
-              ? 'Enter your email address to receive a 6-digit one-time verification code.'
-              : `Enter the code sent to ${email} along with your configured Family Member Name.`}
+              ? 'Enter your email address to receive a one-time 6-digit access code.'
+              : `Enter the code sent to ${email} and your configured Family Member Name.`}
           </p>
         </header>
 
@@ -76,11 +89,15 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
               />
             </div>
 
-            {error && <p class="errorMsg" role="alert">{error}</p>}
+            {error && (
+              <p class="errorMsg" role="alert">
+                {error}
+              </p>
+            )}
 
             <div class="authActions">
               <button type="submit" class="btn btnPrimary btnFull" disabled={loading}>
-                {loading ? 'Sending code…' : 'Send OTP'}
+                {loading ? 'Sending verification code…' : 'Continue with Email'}
               </button>
             </div>
           </form>
@@ -114,7 +131,11 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
               />
             </div>
 
-            {error && <p class="errorMsg" role="alert">{error}</p>}
+            {error && (
+              <p class="errorMsg" role="alert">
+                {error}
+              </p>
+            )}
 
             <div class="authActions">
               <button type="submit" class="btn btnPrimary btnFull" disabled={loading}>
@@ -128,11 +149,15 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   setError(null);
                 }}
               >
-                Use a different email
+                Change email
               </button>
             </div>
           </form>
         )}
+
+        <footer class="authFooter">
+          Protected by Email OTP & family verification. Zero media is exposed before sign-in.
+        </footer>
       </section>
     </main>
   );

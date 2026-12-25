@@ -10,7 +10,12 @@ export const DEFAULT_COLLECTION_PLUGINS: CollectionPlugin[] = [
   {
     type: 'vacation',
     label: 'Vacations',
-    sort: (a, b) => b.title.localeCompare(a.title),
+    sort: (a, b) => a.title.localeCompare(b.title),
+  },
+  {
+    type: 'education',
+    label: 'Education',
+    sort: (a, b) => a.title.localeCompare(b.title),
   },
   {
     type: 'occasion',
@@ -79,10 +84,15 @@ export function groupCollectionsByType(
   return groups;
 }
 
+export type SortOrder = 'newest' | 'oldest';
+export type GridDensity = 'compact' | 'comfortable' | 'large';
+
 export interface MediaFilter {
   collectionId: string | null;
   typeFilter: string | null;
   kind: MediaKind | 'all';
+  sortOrder?: SortOrder;
+  searchQuery?: string;
 }
 
 export function filterMediaItems(
@@ -98,16 +108,40 @@ export function filterMediaItems(
     );
   }
 
-  return catalog.items.filter((item) => {
+  const query = filter.searchQuery?.trim().toLowerCase() ?? '';
+  let matchingColIds: Set<string> | null = null;
+  if (query) {
+    matchingColIds = new Set(
+      catalog.collections
+        .filter((c) => c.title.toLowerCase().includes(query))
+        .map((c) => c.id)
+    );
+  }
+
+  const filtered = catalog.items.filter((item) => {
     if (filter.kind !== 'all' && item.kind !== filter.kind) {
       return false;
     }
-    if (filter.collectionId) {
-      return item.collections.includes(filter.collectionId);
+    if (filter.collectionId && !item.collections.includes(filter.collectionId)) {
+      return false;
     }
-    if (typeCollectionIds) {
-      return item.collections.some((id) => typeCollectionIds!.has(id));
+    if (
+      typeCollectionIds &&
+      !item.collections.some((id) => typeCollectionIds!.has(id))
+    ) {
+      return false;
+    }
+    if (query) {
+      const yearStr = String(new Date(item.takenAt).getFullYear());
+      const matchesYear = yearStr.includes(query);
+      const matchesCol = item.collections.some((id) => matchingColIds!.has(id));
+      if (!matchesYear && !matchesCol) return false;
     }
     return true;
   });
+
+  if (filter.sortOrder === 'oldest') {
+    return [...filtered].sort((a, b) => a.takenAt - b.takenAt);
+  }
+  return [...filtered].sort((a, b) => b.takenAt - a.takenAt);
 }

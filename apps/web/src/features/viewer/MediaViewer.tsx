@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { MediaItem } from '@moialbum/schema';
-import { formatBytes, formatDate } from '../../core/format.js';
+import type { Collection, MediaItem } from '@moialbum/schema';
+import { formatBytes, formatDate, formatDuration } from '../../core/format.js';
 
 interface MediaViewerProps {
   items: MediaItem[];
+  collections: Collection[];
   index: number;
   onChangeIndex: (next: number) => void;
   onClose: () => void;
@@ -11,6 +12,7 @@ interface MediaViewerProps {
 
 export function MediaViewer({
   items,
+  collections,
   index,
   onChangeIndex,
   onClose,
@@ -24,7 +26,32 @@ export function MediaViewer({
   const originalHref = `media/original/${item.id}${item.originalExt}?download=1`;
 
   const [photoSrc, setPhotoSrc] = useState(thumbSrc);
+  const [scale, setScale] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+
   const touchStartX = useRef<number | null>(null);
+  const pinchStartDist = useRef<number | null>(null);
+  const pinchStartScale = useRef<number>(1);
+  const dragStart = useRef<{ x: number; y: number; px: number; py: number } | null>(
+    null
+  );
+
+  // Lock background page scroll while viewer is open
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  // Reset zoom/pan when changing item
+  useEffect(() => {
+    setScale(1);
+    setPan({ x: 0, y: 0 });
+  }, [item.id]);
 
   // Show thumbnail immediately, then swap to full view after img.decode()
   useEffect(() => {
@@ -43,7 +70,6 @@ export function MediaViewer({
         if (!cancelled) setPhotoSrc(viewSrc);
       });
 
-    // Prefetch +-2 neighbor photo views
     for (const offset of [-2, -1, 1, 2]) {
       const neighbor = items[index + offset];
       if (neighbor && neighbor.kind === 'photo') {
@@ -64,17 +90,81 @@ export function MediaViewer({
       if (e.key === 'ArrowRight' && index < items.length - 1) {
         onChangeIndex(index + 1);
       }
+      if (e.key === '+' || e.key === '=') adjustZoom(0.5);
+      if (e.key === '-') adjustZoom(-0.5);
+      if (e.key === '0') resetZoom();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [index, items.length, onChangeIndex, onClose]);
 
+  const adjustZoom = (delta: number) => {
+    setScale((prev) => {
+      const next = Math.min(4, Math.max(1, Math.round((prev + delta) * 4) / 4));
+      if (next === 1) setPan({ x: 0, y: 0 });
+      return next;
+    });
+  };
+
+  const resetZoom = () => {
+    setScale(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const handleWheel = (e: WheelEvent) => {
+    if (item.kind !== 'photo') return;
+    e.preventDefault();
+    adjustZoom(e.deltaY < 0 ? 0.25 : -0.25);
+  };
+
+  const handlePointerDown = (e: PointerEvent) => {
+    if (scale <= 1 || item.kind !== 'photo') return;
+    dragStart.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+  };
+
+  const handlePointerMove = (e: PointerEvent) => {
+    if (!dragStart.current) return;
+    setPan({
+      x: dragStart.current.px + (e.clientX - dragStart.current.x),
+      y: dragStart.current.py + (e.clientY - dragStart.current.y),
+    });
+  };
+
+  const handlePointerUp = () => {
+    dragStart.current = null;
+  };
+
   const handleTouchStart = (e: TouchEvent) => {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
+    if (e.touches.length === 2 && item.kind === 'photo') {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDist.current = Math.hypot(dx, dy);
+      pinchStartScale.current = scale;
+      touchStartX.current = null;
+      return;
+    }
+    if (e.touches.length === 1 && scale === 1) {
+      touchStartX.current = e.touches[0]?.clientX ?? null;
+    }
+  };
+
+  const handleTouchMove = (e: TouchEvent) => {
+    if (e.touches.length === 2 && pinchStartDist.current) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const next = Math.min(
+        4,
+        Math.max(1, pinchStartScale.current * (dist / pinchStartDist.current))
+      );
+      setScale(next);
+      if (next <= 1) setPan({ x: 0, y: 0 });
+    }
   };
 
   const handleTouchEnd = (e: TouchEvent) => {
-    if (touchStartX.current === null) return;
+    pinchStartDist.current = null;
+    if (touchStartX.current === null || scale > 1) return;
     const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
     const dx = endX - touchStartX.current;
     touchStartX.current = null;
@@ -83,6 +173,32 @@ export function MediaViewer({
     if (dx < 0 && index < items.length - 1) onChangeIndex(index + 1);
   };
 
+  const handleShare = async () => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?photo=${item.id}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'MoiAlbum',
+          text: 'Checkout MoiAlbum',
+          url: shareUrl,
+        });
+        return;
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`Checkout MoiAlbum ${shareUrl}`);
+      setShareToast('Link copied!');
+      setTimeout(() => setShareToast(null), 2000);
+    } catch {
+      setShareToast('Unable to copy');
+      setTimeout(() => setShareToast(null), 2000);
+    }
+  };
+
+  const itemCols = collections.filter((c) => item.collections.includes(c.id));
+
   return (
     <div class="viewer" role="dialog" aria-modal="true" aria-label="Media viewer">
       <header class="viewerBar">
@@ -90,22 +206,73 @@ export function MediaViewer({
           <span class="viewerCounter">
             {index + 1} / {items.length}
           </span>
-          <span class="count">
-            {formatDate(item.takenAt)} · {item.w}×{item.h}
-          </span>
+          <span class="viewerDate hideSm">{formatDate(item.takenAt)}</span>
         </div>
-        <div class="actions">
+
+        <div class="viewerActions">
+          {item.kind === 'photo' && (
+            <div class="zoomGroup" role="group" aria-label="Zoom controls">
+              <button
+                type="button"
+                class="vBtn"
+                onClick={() => adjustZoom(-0.5)}
+                disabled={scale <= 1}
+                aria-label="Zoom out"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                class="vBtn"
+                onClick={resetZoom}
+                aria-label="Reset zoom"
+              >
+                {Math.round(scale * 100)}%
+              </button>
+              <button
+                type="button"
+                class="vBtn"
+                onClick={() => adjustZoom(0.5)}
+                disabled={scale >= 4}
+                aria-label="Zoom in"
+              >
+                +
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            class="vBtn"
+            onClick={handleShare}
+            aria-label="Share"
+            title="Share image"
+          >
+            {shareToast ?? 'Share'}
+          </button>
+
+          <button
+            type="button"
+            class={`vBtn ${infoOpen ? 'vBtnActive' : ''}`}
+            onClick={() => setInfoOpen((v) => !v)}
+            aria-label="Details"
+            title="Media info"
+          >
+            ⓘ
+          </button>
+
           <a
-            class="btn btnPrimary"
+            class="vBtn vBtnAccent"
             href={originalHref}
             download={`moialbum-${item.id}${item.originalExt}`}
           >
             <span class="hideSm">Download </span>
             {formatBytes(item.originalBytes)}
           </a>
+
           <button
             type="button"
-            class="btn btnIcon"
+            class="vBtn"
             onClick={onClose}
             aria-label="Close viewer"
           >
@@ -114,44 +281,92 @@ export function MediaViewer({
         </div>
       </header>
 
-      <div
-        class="viewerStage"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      >
-        {item.kind === 'video' ? (
-          <video
-            key={item.id}
-            class="viewerMedia"
-            controls
-            autoPlay
-            playsInline
-            poster={thumbSrc}
-            src={viewSrc}
-          />
-        ) : (
-          <img class="viewerMedia" src={photoSrc} alt="" />
-        )}
+      <div class="viewerBody">
+        <div
+          class="viewerStage"
+          onWheel={handleWheel}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+        >
+          {item.kind === 'video' ? (
+            <video
+              key={item.id}
+              class="viewerMedia"
+              controls
+              autoPlay
+              playsInline
+              poster={thumbSrc}
+              src={viewSrc}
+            />
+          ) : (
+            <img
+              class="viewerMedia"
+              src={photoSrc}
+              alt=""
+              draggable={false}
+              onDblClick={() => (scale > 1 ? resetZoom() : setScale(2.5))}
+              style={{
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale})`,
+                cursor: scale > 1 ? 'grab' : 'zoom-in',
+              }}
+            />
+          )}
 
-        {index > 0 && (
-          <button
-            type="button"
-            class="navBtn navPrev"
-            onClick={() => onChangeIndex(index - 1)}
-            aria-label="Previous"
-          >
-            ‹
-          </button>
-        )}
-        {index < items.length - 1 && (
-          <button
-            type="button"
-            class="navBtn navNext"
-            onClick={() => onChangeIndex(index + 1)}
-            aria-label="Next"
-          >
-            ›
-          </button>
+          {index > 0 && (
+            <button
+              type="button"
+              class="navBtn navPrev"
+              onClick={() => onChangeIndex(index - 1)}
+              aria-label="Previous"
+            >
+              ‹
+            </button>
+          )}
+          {index < items.length - 1 && (
+            <button
+              type="button"
+              class="navBtn navNext"
+              onClick={() => onChangeIndex(index + 1)}
+              aria-label="Next"
+            >
+              ›
+            </button>
+          )}
+        </div>
+
+        {infoOpen && (
+          <aside class="infoDrawer" aria-label="Media information">
+            <h3>Details</h3>
+            <dl class="infoList">
+              <dt>Date</dt>
+              <dd>{formatDate(item.takenAt)}</dd>
+              <dt>Resolution</dt>
+              <dd>
+                {item.w} × {item.h}
+              </dd>
+              <dt>Original Size</dt>
+              <dd>
+                {formatBytes(item.originalBytes)} ({item.originalExt})
+              </dd>
+              {item.duration !== undefined && (
+                <>
+                  <dt>Duration</dt>
+                  <dd>{formatDuration(item.duration)}</dd>
+                </>
+              )}
+              <dt>Albums</dt>
+              <dd>
+                {itemCols.length > 0
+                  ? itemCols.map((c) => c.title).join(', ')
+                  : 'Uncategorized'}
+              </dd>
+            </dl>
+          </aside>
         )}
       </div>
     </div>
