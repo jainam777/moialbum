@@ -21,6 +21,7 @@ async function main(): Promise<void> {
     const albumTitle = getFlag(args, '--album');
     const albumType = getFlag(args, '--type');
     const merge = args.includes('--merge');
+    const recursive = !args.includes('--no-recursive');
 
     const result = await buildAlbum({
       inputDir,
@@ -29,6 +30,7 @@ async function main(): Promise<void> {
       albumTitle,
       albumType,
       merge,
+      recursive,
       onProgress: (msg) => console.log(msg),
     });
 

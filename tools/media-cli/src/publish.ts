@@ -91,12 +91,12 @@ export async function publishViaFtps(config: FtpsPublishConfig): Promise<{
     await fs.readFile(versionPath, 'utf8')
   ) as VersionManifest;
 
-  let client = new Client();
+  let client = new Client(30_000);
   const baseRemote = config.remoteDir.replace(/\/+$/, '');
 
   const connect = async (): Promise<Client> => {
     client.close();
-    client = new Client();
+    client = new Client(30_000);
     await client.access({
       host: config.host,
       port: config.port,

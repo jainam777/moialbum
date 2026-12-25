@@ -36,6 +36,7 @@ export interface BuildOptions {
   albumTitle?: string;
   albumType?: string;
   merge?: boolean;
+  recursive?: boolean;
   onProgress?: (msg: string) => void;
 }
 
@@ -125,7 +126,10 @@ export async function buildAlbum(options: BuildOptions): Promise<BuildResult> {
   const cache = await loadBuildCache(cachePath);
   const nextCache: BuildCacheMap = {};
 
-  const files = await scanMediaFiles(options.inputDir);
+  const files = await scanMediaFiles(
+    options.inputDir,
+    options.recursive ?? true
+  );
   const defaultConfigPath = path.join(options.inputDir, 'album.yaml');
   const configPath =
     options.configPath !== undefined

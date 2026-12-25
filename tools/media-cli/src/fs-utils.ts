@@ -66,9 +66,13 @@ export interface DiscoveredFile {
 }
 
 /**
- * Recursively scans a directory for supported photo and video files.
+ * Scans a directory for supported photo and video files.
+ * Set recursive=false to skip subdirectories.
  */
-export async function scanMediaFiles(rootDir: string): Promise<DiscoveredFile[]> {
+export async function scanMediaFiles(
+  rootDir: string,
+  recursive = true
+): Promise<DiscoveredFile[]> {
   const results: DiscoveredFile[] = [];
 
   async function walk(currentDir: string): Promise<void> {
@@ -77,7 +81,9 @@ export async function scanMediaFiles(rootDir: string): Promise<DiscoveredFile[]>
       if (entry.name.startsWith('.')) continue;
       const absPath = path.join(currentDir, entry.name);
       if (entry.isDirectory()) {
-        await walk(absPath);
+        if (recursive) {
+          await walk(absPath);
+        }
         continue;
       }
       if (!entry.isFile()) continue;
