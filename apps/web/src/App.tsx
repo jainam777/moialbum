@@ -74,7 +74,6 @@ export function App() {
   const [density, setDensity] = useState<GridDensity>('comfortable');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
@@ -116,8 +115,7 @@ export function App() {
         setViewerIndex(null);
         return;
       }
-      if (selectMode || selectedIds.length > 0) {
-        setSelectMode(false);
+      if (selectedIds.length > 0) {
         setSelectedIds([]);
         return;
       }
@@ -132,7 +130,6 @@ export function App() {
     manageModal,
     dupsOpen,
     viewerIndex,
-    selectMode,
     selectedIds.length,
     sidebarOpen,
   ]);
@@ -428,7 +425,6 @@ export function App() {
       setManageModal(null);
       setViewerIndex(null);
       setSelectedIds([]);
-      setSelectMode(false);
       notify(`Deleted ${delIds.length} item${delIds.length === 1 ? '' : 's'}.`);
     }
   };
@@ -441,7 +437,6 @@ export function App() {
     const next = copyItemsToCollection(catalog, edits, selectedIds, targetColId);
     persistEdits(next);
     setSelectedIds([]);
-    setSelectMode(false);
     notify(`Copied ${selectedIds.length} item(s).`);
   };
 
@@ -459,7 +454,6 @@ export function App() {
     );
     persistEdits(next);
     setSelectedIds([]);
-    setSelectMode(false);
     notify(`Moved ${selectedIds.length} item(s).`);
   };
 
@@ -473,7 +467,6 @@ export function App() {
       manualDuplicateGroups: [...edits.manualDuplicateGroups, selectedIds],
     });
     setSelectedIds([]);
-    setSelectMode(false);
     setDupsOpen(true);
   };
 
@@ -492,7 +485,6 @@ export function App() {
     await persistEdits(next);
     setTagTargetIds(null);
     setSelectedIds([]);
-    setSelectMode(false);
     notify('Updated person tags.');
   };
 
@@ -655,18 +647,14 @@ export function App() {
             <FilterBar
               title={viewTitle}
               count={orderedItems.length}
+              selectedCount={selectedIds.length}
               kindFilter={kindFilter}
               sortOrder={sortOrder}
               density={density}
-              selectMode={selectMode}
               allSelected={
                 orderedItems.length > 0 &&
                 selectedIds.length === orderedItems.length
               }
-              onToggleSelectMode={() => {
-                setSelectMode((v) => !v);
-                setSelectedIds([]);
-              }}
               onToggleSelectAll={() => {
                 if (selectedIds.length === orderedItems.length) {
                   setSelectedIds([]);
@@ -693,7 +681,6 @@ export function App() {
               items={orderedItems}
               sections={albumSections}
               density={density}
-              selectMode={selectMode}
               selectedIds={selectedIds}
               onToggleSelect={(id) =>
                 setSelectedIds((prev) =>
@@ -702,6 +689,17 @@ export function App() {
                     : [...prev, id]
                 )
               }
+              onToggleSelectGroup={(groupIds) => {
+                setSelectedIds((prev) => {
+                  const set = new Set(prev);
+                  const allIn = groupIds.every((id) => set.has(id));
+                  if (allIn) {
+                    return prev.filter((id) => !groupIds.includes(id));
+                  }
+                  for (const id of groupIds) set.add(id);
+                  return Array.from(set);
+                });
+              }}
               onSelect={setViewerIndex}
             />
           )}
@@ -722,10 +720,7 @@ export function App() {
               itemIds: selectedIds,
             })
           }
-          onClear={() => {
-            setSelectedIds([]);
-            setSelectMode(false);
-          }}
+          onClear={() => setSelectedIds([])}
         />
       )}
 

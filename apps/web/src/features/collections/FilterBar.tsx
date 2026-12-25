@@ -4,12 +4,11 @@ import type { GridDensity, SortOrder } from '../../core/collections.js';
 interface FilterBarProps {
   title: string;
   count: number;
+  selectedCount: number;
   kindFilter: MediaKind | 'all';
   sortOrder: SortOrder;
   density: GridDensity;
-  selectMode: boolean;
   allSelected: boolean;
-  onToggleSelectMode: () => void;
   onToggleSelectAll: () => void;
   onSelectKind: (k: MediaKind | 'all') => void;
   onSelectSort: (s: SortOrder) => void;
@@ -19,12 +18,11 @@ interface FilterBarProps {
 export function FilterBar({
   title,
   count,
+  selectedCount,
   kindFilter,
   sortOrder,
   density,
-  selectMode,
   allSelected,
-  onToggleSelectMode,
   onToggleSelectAll,
   onSelectKind,
   onSelectSort,
@@ -33,39 +31,28 @@ export function FilterBar({
   return (
     <section class="filterBar" aria-label="View filters">
       <div class="filterTitle">
-        <h2>{title}</h2>
-        <span class="pillCount">{count}</span>
-      </div>
-
-      <div class="filterControls">
-        {selectMode && count > 0 && (
+        {count > 0 && (
           <button
             type="button"
-            class="btn"
+            class={`radioCircle ${allSelected ? 'radioCircleOn' : ''}`}
             onClick={onToggleSelectAll}
+            aria-label={allSelected ? 'Deselect all' : 'Select all'}
             title={
               allSelected
                 ? 'Deselect all visible items'
-                : 'Select all visible items for bulk tagging or delete'
+                : 'Select all visible items'
             }
           >
-            {allSelected ? 'Deselect All' : 'Select All'}
+            {allSelected ? '✓' : ''}
           </button>
         )}
+        <h2>{title}</h2>
+        <span class="pillCount">
+          {selectedCount > 0 ? `${selectedCount} / ${count}` : count}
+        </span>
+      </div>
 
-        <button
-          type="button"
-          class={`btn ${selectMode ? 'btnPrimary' : ''}`}
-          onClick={onToggleSelectMode}
-          title={
-            selectMode
-              ? 'Exit selection mode (Esc)'
-              : 'Select multiple items for bulk tag, copy, move, or delete'
-          }
-        >
-          {selectMode ? 'Done' : 'Select'}
-        </button>
-
+      <div class="filterControls">
         <div class="segGroup" role="group" aria-label="Media type">
           {(['all', 'photo', 'video'] as const).map((k) => (
             <button

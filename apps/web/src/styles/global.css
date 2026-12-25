@@ -866,19 +866,54 @@ select {
   position: absolute;
   top: 8px;
   left: 8px;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 2px solid #fff;
   background: rgba(15, 23, 42, 0.55);
   color: #fff;
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 700;
   display: grid;
   place-items: center;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.tile:hover .selectCheck,
+.gridSelecting .selectCheck,
+.selectCheckOn {
+  opacity: 1;
 }
 
 .selectCheckOn {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.radioCircle {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.radioCircle:hover {
+  border-color: var(--accent);
+}
+
+.radioCircleOn {
   background: var(--accent);
   border-color: var(--accent);
 }

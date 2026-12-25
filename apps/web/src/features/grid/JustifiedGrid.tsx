@@ -15,9 +15,9 @@ interface JustifiedGridProps {
   items: MediaItem[];
   sections?: LayoutSection[] | null;
   density?: GridDensity;
-  selectMode?: boolean;
   selectedIds?: string[];
   onToggleSelect?: (id: string) => void;
+  onToggleSelectGroup?: (ids: string[]) => void;
   onSelect: (index: number) => void;
 }
 
@@ -42,17 +42,23 @@ export function JustifiedGrid({
   items,
   sections = null,
   density = 'comfortable',
-  selectMode = false,
   selectedIds = [],
   onToggleSelect,
+  onToggleSelectGroup,
   onSelect,
 }: JustifiedGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const longPressTimer = useRef<number | null>(null);
+  const longPressed = useRef(false);
+
   const [width, setWidth] = useState(960);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportH, setViewportH] = useState(
     typeof window !== 'undefined' ? window.innerHeight : 800
   );
+
+  const hasSelection = selectedIds.length > 0;
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -97,6 +103,19 @@ export function JustifiedGrid({
     return computeSectionedLayout(sections, width, targetHeight, 6, 44);
   }, [sections, width, targetHeight]);
 
+  const sectionIdsMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    if (sections) {
+      for (const s of sections) {
+        map.set(
+          s.id,
+          s.items.map((i) => i.id)
+        );
+      }
+    }
+    return map;
+  }, [sections]);
+
   const flatLayout = useMemo(() => {
     if (sectioned) return null;
     return computeJustifiedLayout(items, width, targetHeight, 6);
@@ -124,35 +143,91 @@ export function JustifiedGrid({
     <div class="gridShell">
       <div
         ref={containerRef}
-        class="gridCanvas"
+        class={`gridCanvas ${hasSelection ? 'gridSelecting' : ''}`}
         style={{ height: `${totalHeight}px` }}
       >
-        {visibleHeaders.map((h) => (
-          <div
-            key={`hdr-${h.id}`}
-            class="albumDivider"
-            style={{ top: `${h.y}px` }}
-          >
-            <span class="albumDividerTitle">{h.title}</span>
-            <span class="pillCount">{h.count}</span>
-            <span class="albumDividerLine" />
-          </div>
-        ))}
+        {visibleHeaders.map((h) => {
+          const groupIds = sectionIdsMap.get(h.id) ?? [];
+          const groupAllSelected =
+            groupIds.length > 0 && groupIds.every((id) => selectedSet.has(id));
+          return (
+            <div
+              key={`hdr-${h.id}`}
+              class="albumDivider"
+              style={{ top: `${h.y}px` }}
+            >
+              {onToggleSelectGroup && groupIds.length > 0 && (
+                <button
+                  type="button"
+                  class={`radioCircle ${groupAllSelected ? 'radioCircleOn' : ''}`}
+                  onClick={() => onToggleSelectGroup(groupIds)}
+                  title={
+                    groupAllSelected
+                      ? `Deselect all in ${h.title}`
+                      : `Select all ${h.count} in ${h.title}`
+                  }
+                  aria-label={`Select all in ${h.title}`}
+                >
+                  {groupAllSelected ? '✓' : ''}
+                </button>
+              )}
+              <span class="albumDividerTitle">{h.title}</span>
+              <span class="pillCount">{h.count}</span>
+              <span class="albumDividerLine" />
+            </div>
+          );
+        })}
 
         {visibleRows.flatMap((row) =>
           row.tiles.map((tile) => {
             const placeholder = getPlaceholderUrl(tile.item);
-            const isSelected = selectMode && selectedIds.includes(tile.item.id);
+            const isSelected = selectedSet.has(tile.item.id);
             return (
-              <button
+              <div
                 key={tile.item.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 class={`tile ${isSelected ? 'tileSelected' : ''}`}
-                onClick={() =>
-                  selectMode && onToggleSelect
-                    ? onToggleSelect(tile.item.id)
-                    : onSelect(tile.index)
-                }
+                onTouchStart={() => {
+                  longPressed.current = false;
+                  longPressTimer.current = window.setTimeout(() => {
+                    longPressed.current = true;
+                    onToggleSelect?.(tile.item.id);
+                  }, 380);
+                }}
+                onTouchMove={() => {
+                  if (longPressTimer.current) {
+                    clearTimeout(longPressTimer.current);
+                    longPressTimer.current = null;
+                  }
+                }}
+                onTouchEnd={() => {
+                  if (longPressTimer.current) {
+                    clearTimeout(longPressTimer.current);
+                    longPressTimer.current = null;
+                  }
+                }}
+                onClick={() => {
+                  if (longPressed.current) {
+                    longPressed.current = false;
+                    return;
+                  }
+                  if (hasSelection && onToggleSelect) {
+                    onToggleSelect(tile.item.id);
+                  } else {
+                    onSelect(tile.index);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (hasSelection && onToggleSelect) {
+                      onToggleSelect(tile.item.id);
+                    } else {
+                      onSelect(tile.index);
+                    }
+                  }
+                }}
                 style={{
                   left: `${tile.x}px`,
                   top: `${tile.y}px`,
@@ -172,17 +247,24 @@ export function JustifiedGrid({
                   loading="lazy"
                   alt=""
                 />
-                {selectMode && (
-                  <span class={`selectCheck ${isSelected ? 'selectCheckOn' : ''}`}>
-                    {isSelected ? '✓' : ''}
-                  </span>
-                )}
+                <button
+                  type="button"
+                  class={`selectCheck ${isSelected ? 'selectCheckOn' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSelect?.(tile.item.id);
+                  }}
+                  aria-label={isSelected ? 'Deselect item' : 'Select item'}
+                  title={isSelected ? 'Deselect' : 'Select'}
+                >
+                  {isSelected ? '✓' : ''}
+                </button>
                 {tile.item.kind === 'video' && (
                   <span class="videoBadge">
                     ▶ {formatDuration(tile.item.duration ?? 0)}
                   </span>
                 )}
-              </button>
+              </div>
             );
           })
         )}
