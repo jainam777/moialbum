@@ -3,6 +3,10 @@ import type { Catalog, CatalogEdits, Collection, MediaItem } from '@moialbum/sch
 export const EMPTY_EDITS: CatalogEdits = {
   customCategories: [],
   customCollections: [],
+  categoryOverrides: {},
+  deletedCategories: [],
+  collectionOverrides: {},
+  deletedCollections: [],
   itemTags: {},
   deletedIds: [],
   ignoredDuplicateGroups: [],
@@ -19,7 +23,7 @@ export function slugifyId(title: string): string {
 }
 
 /**
- * Merges server edits (custom categories/collections, tags, deletions)
+ * Merges server edits (custom categories/collections, renames, deletions, tags)
  * onto the immutable base catalog.
  */
 export function applyCatalogEdits(
@@ -27,19 +31,34 @@ export function applyCatalogEdits(
   edits: CatalogEdits
 ): Catalog {
   const deleted = new Set(edits.deletedIds);
+  const deletedCols = new Set(edits.deletedCollections ?? []);
+  const deletedCats = new Set(edits.deletedCategories ?? []);
+  const colRenames = edits.collectionOverrides ?? {};
+
+  const colMap = new Map<string, Collection>();
+  for (const c of catalog.collections) {
+    if (!deletedCols.has(c.id) && !deletedCats.has(c.type)) {
+      colMap.set(c.id, { ...c, title: colRenames[c.id] ?? c.title });
+    }
+  }
+  for (const c of edits.customCollections) {
+    if (!deletedCols.has(c.id) && !deletedCats.has(c.type)) {
+      colMap.set(c.id, { ...c, title: colRenames[c.id] ?? c.title });
+    }
+  }
 
   const items: MediaItem[] = catalog.items
     .filter((item) => !deleted.has(item.id))
     .map((item) => {
-      const override = edits.itemTags[item.id];
-      return override ? { ...item, collections: override } : item;
+      const rawCols = edits.itemTags[item.id] ?? item.collections;
+      const validCols = rawCols.filter((cid) => colMap.has(cid));
+      return {
+        ...item,
+        collections: validCols.length > 0 ? validCols : ['independent'],
+      };
     });
 
-  const colMap = new Map<string, Collection>();
-  for (const c of catalog.collections) colMap.set(c.id, c);
-  for (const c of edits.customCollections) colMap.set(c.id, c);
-
-  // Ensure every custom collection has a valid coverId if items belong to it
+  // Ensure every collection has a valid coverId if items belong to it
   const collections = Array.from(colMap.values()).map((col) => {
     if (col.coverId && !deleted.has(col.coverId)) return col;
     const first = items.find((i) => i.collections.includes(col.id));

@@ -7,6 +7,8 @@ interface MediaViewerProps {
   collections: Collection[];
   index: number;
   onChangeIndex: (next: number) => void;
+  onOpenTagPeople: (item: MediaItem) => void;
+  onDeleteItem: (item: MediaItem) => void;
   onToggleTag: (itemId: string, colId: string, add: boolean) => void;
   onClose: () => void;
 }
@@ -16,6 +18,8 @@ export function MediaViewer({
   collections,
   index,
   onChangeIndex,
+  onOpenTagPeople,
+  onDeleteItem,
   onToggleTag,
   onClose,
 }: MediaViewerProps) {
@@ -247,6 +251,16 @@ export function MediaViewer({
           <button
             type="button"
             class="vBtn"
+            onClick={() => onOpenTagPeople(item)}
+            aria-label="Tag people"
+            title="Tag people in this image"
+          >
+            Tag
+          </button>
+
+          <button
+            type="button"
+            class="vBtn"
             onClick={handleShare}
             aria-label="Share"
             title="Share image"
@@ -262,6 +276,16 @@ export function MediaViewer({
             title="Media info"
           >
             ⓘ
+          </button>
+
+          <button
+            type="button"
+            class="vBtn vBtnDanger"
+            onClick={() => onDeleteItem(item)}
+            aria-label="Delete image"
+            title="Delete permanently"
+          >
+            Delete
           </button>
 
           <a

@@ -48,8 +48,11 @@ export interface CollectionGroup {
 export function groupCollectionsByType(
   catalog: Catalog,
   customCategories: CustomCategory[] = [],
+  categoryOverrides: Record<string, string> = {},
+  deletedCategories: string[] = [],
   plugins: CollectionPlugin[] = DEFAULT_COLLECTION_PLUGINS
 ): CollectionGroup[] {
+  const deletedSet = new Set(deletedCategories);
   const counts = new Map<string, number>();
   for (const item of catalog.items) {
     for (const colId of item.collections) {
@@ -59,6 +62,7 @@ export function groupCollectionsByType(
 
   const byType = new Map<string, CollectionWithCount[]>();
   for (const col of catalog.collections) {
+    if (deletedSet.has(col.type)) continue;
     const list = byType.get(col.type) ?? [];
     list.push({ ...col, count: counts.get(col.id) ?? 0 });
     byType.set(col.type, list);
@@ -69,38 +73,69 @@ export function groupCollectionsByType(
   const seenTypes = new Set<string>();
 
   for (const plugin of plugins) {
+    if (deletedSet.has(plugin.type)) continue;
     seenTypes.add(plugin.type);
     const list = byType.get(plugin.type) ?? [];
     if (list.length === 0 && plugin.type !== 'character') continue;
     groups.push({
       type: plugin.type,
-      label: plugin.label,
+      label: categoryOverrides[plugin.type] ?? plugin.label,
       collections: [...list].sort(plugin.sort),
     });
   }
 
   for (const cat of customCategories) {
-    if (seenTypes.has(cat.type)) continue;
+    if (seenTypes.has(cat.type) || deletedSet.has(cat.type)) continue;
     seenTypes.add(cat.type);
     const list = byType.get(cat.type) ?? [];
     groups.push({
       type: cat.type,
-      label: cat.label,
+      label: categoryOverrides[cat.type] ?? cat.label,
       collections: [...list].sort((a, b) => a.title.localeCompare(b.title)),
     });
   }
 
-  // Support any custom open collection type without schema changes
   for (const [type, list] of byType.entries()) {
     if (seenTypes.has(type) || list.length === 0) continue;
     groups.push({
       type,
-      label: customLabelMap.get(type) ?? type.charAt(0).toUpperCase() + type.slice(1),
+      label:
+        categoryOverrides[type] ??
+        customLabelMap.get(type) ??
+        type.charAt(0).toUpperCase() + type.slice(1),
       collections: [...list].sort((a, b) => a.title.localeCompare(b.title)),
     });
   }
 
   return groups;
+}
+
+/**
+ * Groups items into album sections for scroll bifurcation headers.
+ */
+export function groupItemsByAlbumSections(
+  items: MediaItem[],
+  collections: Collection[]
+): Array<{ id: string; title: string; items: MediaItem[] }> {
+  const nonPersonCols = collections.filter((c) => c.type !== 'character');
+  const colById = new Map(nonPersonCols.map((c) => [c.id, c]));
+  const buckets = new Map<string, { id: string; title: string; items: MediaItem[] }>();
+
+  for (const item of items) {
+    const primaryId =
+      item.collections.find((cid) => colById.has(cid)) ?? 'independent';
+    const col = colById.get(primaryId);
+    const key = col ? col.id : 'independent';
+    const title = col ? col.title : 'Uncategorized';
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { id: key, title, items: [] };
+      buckets.set(key, bucket);
+    }
+    bucket.items.push(item);
+  }
+
+  return Array.from(buckets.values());
 }
 
 /**

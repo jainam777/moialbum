@@ -11,6 +11,7 @@ import {
   filterMediaItems,
   getPeopleInCollection,
   groupCollectionsByType,
+  groupItemsByAlbumSections,
   type GridDensity,
   type SortOrder,
 } from './core/collections.js';
@@ -28,6 +29,11 @@ import { BatchBar } from './features/collections/BatchBar.js';
 import { FilterBar } from './features/collections/FilterBar.js';
 import { DuplicatesModal } from './features/duplicates/DuplicatesModal.js';
 import { JustifiedGrid } from './features/grid/JustifiedGrid.js';
+import {
+  ManageModal,
+  type ManageModalState,
+} from './features/modals/ManageModal.js';
+import { TagPeopleModal } from './features/modals/TagPeopleModal.js';
 import { Navbar } from './features/nav/Navbar.js';
 import { Sidebar } from './features/nav/Sidebar.js';
 import { MediaViewer } from './features/viewer/MediaViewer.js';
@@ -48,7 +54,13 @@ export function App() {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dupsOpen, setDupsOpen] = useState(false);
+  const [manageModal, setManageModal] = useState<ManageModalState | null>(null);
+  const [manageError, setManageError] = useState<string | null>(null);
+  const [tagTargetIds, setTagTargetIds] = useState<string[] | null>(null);
   const [savingEdits, setSavingEdits] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; isError: boolean } | null>(
+    null
+  );
 
   const [activeType, setActiveType] = useState<string | null>(null);
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
@@ -66,12 +78,61 @@ export function App() {
   const [storageUsed, setStorageUsed] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const notify = (msg: string, isError = false) => {
+    setToast({ msg, isError });
+    setTimeout(() => {
+      setToast((curr) => (curr?.msg === msg ? null : curr));
+    }, 3200);
+  };
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
       localStorage.setItem('moialbum-theme', theme);
     } catch {}
   }, [theme]);
+
+  // Global Esc key cancels active modal, viewer, selection, or drawer
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (tagTargetIds) {
+        setTagTargetIds(null);
+        return;
+      }
+      if (manageModal) {
+        setManageModal(null);
+        setManageError(null);
+        return;
+      }
+      if (dupsOpen) {
+        setDupsOpen(false);
+        return;
+      }
+      if (viewerIndex !== null) {
+        setViewerIndex(null);
+        return;
+      }
+      if (selectMode || selectedIds.length > 0) {
+        setSelectMode(false);
+        setSelectedIds([]);
+        return;
+      }
+      if (sidebarOpen) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    tagTargetIds,
+    manageModal,
+    dupsOpen,
+    viewerIndex,
+    selectMode,
+    selectedIds.length,
+    sidebarOpen,
+  ]);
 
   useEffect(() => {
     getSession()
@@ -135,9 +196,19 @@ export function App() {
   const groups = useMemo(
     () =>
       catalog
-        ? groupCollectionsByType(catalog, edits.customCategories)
+        ? groupCollectionsByType(
+            catalog,
+            edits.customCategories,
+            edits.categoryOverrides ?? {},
+            edits.deletedCategories ?? []
+          )
         : [],
-    [catalog, edits.customCategories]
+    [
+      catalog,
+      edits.customCategories,
+      edits.categoryOverrides,
+      edits.deletedCategories,
+    ]
   );
 
   const peopleInActiveAlbum = useMemo(
@@ -175,6 +246,21 @@ export function App() {
     personMatch,
   ]);
 
+  // Bifurcate into album sections when browsing All Memories or a Category
+  const albumSections = useMemo(() => {
+    if (!catalog || activeCollectionId || selectedPersonIds.length > 0) {
+      return null;
+    }
+    const secs = groupItemsByAlbumSections(visibleItems, catalog.collections);
+    return secs.length > 1 ? secs : null;
+  }, [catalog, activeCollectionId, selectedPersonIds.length, visibleItems]);
+
+  const orderedItems = useMemo(
+    () =>
+      albumSections ? albumSections.flatMap((s) => s.items) : visibleItems,
+    [albumSections, visibleItems]
+  );
+
   const viewTitle = useMemo(() => {
     if (!catalog) return 'All Memories';
     const base = activeCollectionId
@@ -197,51 +283,170 @@ export function App() {
     nextEdits: CatalogEdits,
     deleteMediaIds: string[] = []
   ) => {
+    const prev = edits;
     setEdits(nextEdits);
     setSavingEdits(true);
     try {
       const saved = await saveCatalogEdits(nextEdits, deleteMediaIds);
       setEdits(saved);
+    } catch (err) {
+      setEdits(prev);
+      const msg =
+        err instanceof Error ? err.message : 'Operation not permitted or failed.';
+      notify(msg, true);
+      throw err;
     } finally {
       setSavingEdits(false);
     }
   };
 
-  const handleCreateCategory = (label: string) => {
-    const type = slugifyId(label);
-    if (edits.customCategories.some((c) => c.type === type)) return;
-    persistEdits({
-      ...edits,
-      customCategories: [...edits.customCategories, { type, label }],
-    });
+  const handleManageSubmit = async (value: string) => {
+    if (!manageModal) return;
+    setManageError(null);
+
+    if (manageModal.kind === 'create-category') {
+      const type = slugifyId(value);
+      if (groups.some((g) => g.type === type || g.label.toLowerCase() === value.toLowerCase())) {
+        setManageError(`Category "${value}" already exists.`);
+        return;
+      }
+      await persistEdits({
+        ...edits,
+        customCategories: [...edits.customCategories, { type, label: value }],
+      });
+      setManageModal(null);
+      notify(`Created category "${value}".`);
+      return;
+    }
+
+    if (manageModal.kind === 'edit-category') {
+      await persistEdits({
+        ...edits,
+        categoryOverrides: {
+          ...(edits.categoryOverrides ?? {}),
+          [manageModal.type]: value,
+        },
+      });
+      setManageModal(null);
+      notify(`Renamed category to "${value}".`);
+      return;
+    }
+
+    if (manageModal.kind === 'create-collection') {
+      const id = slugifyId(`${manageModal.type}-${value}`);
+      if (
+        catalog?.collections.some(
+          (c) =>
+            c.id === id ||
+            (c.type === manageModal.type &&
+              c.title.toLowerCase() === value.toLowerCase())
+        )
+      ) {
+        setManageError(`"${value}" already exists in ${manageModal.categoryLabel}.`);
+        return;
+      }
+      await persistEdits({
+        ...edits,
+        customCollections: [
+          ...edits.customCollections,
+          { id, type: manageModal.type, title: value, coverId: '' },
+        ],
+      });
+      setManageModal(null);
+      notify(`Created "${value}".`);
+      return;
+    }
+
+    if (manageModal.kind === 'edit-collection') {
+      await persistEdits({
+        ...edits,
+        collectionOverrides: {
+          ...(edits.collectionOverrides ?? {}),
+          [manageModal.id]: value,
+        },
+      });
+      setManageModal(null);
+      notify(`Renamed to "${value}".`);
+    }
   };
 
-  const handleCreateCollection = (
-    type: string,
-    title: string,
-    parentId?: string
-  ) => {
-    const id = slugifyId(`${type}-${title}`);
-    if (catalog?.collections.some((c) => c.id === id)) return;
-    persistEdits({
-      ...edits,
-      customCollections: [
-        ...edits.customCollections,
-        { id, type, title, coverId: '', ...(parentId ? { parentId } : {}) },
-      ],
-    });
+  const handleManageDelete = async () => {
+    if (!manageModal) return;
+
+    if (manageModal.kind === 'edit-category') {
+      if (manageModal.type === 'independent') {
+        setManageError('Uncategorized cannot be deleted.');
+        return;
+      }
+      await persistEdits({
+        ...edits,
+        deletedCategories: Array.from(
+          new Set([...(edits.deletedCategories ?? []), manageModal.type])
+        ),
+      });
+      if (activeType === manageModal.type) {
+        setActiveType(null);
+        setActiveCollectionId(null);
+      }
+      setManageModal(null);
+      notify(`Deleted category "${manageModal.label}".`);
+      return;
+    }
+
+    if (manageModal.kind === 'edit-collection') {
+      if (manageModal.id === 'independent') {
+        setManageError('Uncategorized cannot be deleted.');
+        return;
+      }
+      await persistEdits({
+        ...edits,
+        deletedCollections: Array.from(
+          new Set([...(edits.deletedCollections ?? []), manageModal.id])
+        ),
+      });
+      if (activeCollectionId === manageModal.id) {
+        setActiveCollectionId(null);
+      }
+      setSelectedPersonIds((prev) => prev.filter((id) => id !== manageModal.id));
+      setManageModal(null);
+      notify(`Deleted "${manageModal.title}".`);
+      return;
+    }
+
+    if (manageModal.kind === 'confirm-delete-items') {
+      const delIds = manageModal.itemIds;
+      await persistEdits(
+        {
+          ...edits,
+          deletedIds: Array.from(new Set([...edits.deletedIds, ...delIds])),
+        },
+        delIds
+      );
+      setManageModal(null);
+      setViewerIndex(null);
+      setSelectedIds([]);
+      setSelectMode(false);
+      notify(`Deleted ${delIds.length} item${delIds.length === 1 ? '' : 's'}.`);
+    }
   };
 
   const handleCopyTo = (targetColId: string) => {
-    if (!catalog) return;
+    if (!catalog || selectedIds.length === 0) {
+      notify('Select at least one image first.', true);
+      return;
+    }
     const next = copyItemsToCollection(catalog, edits, selectedIds, targetColId);
     persistEdits(next);
     setSelectedIds([]);
     setSelectMode(false);
+    notify(`Copied ${selectedIds.length} item(s).`);
   };
 
   const handleMoveTo = (targetColId: string) => {
-    if (!catalog) return;
+    if (!catalog || selectedIds.length === 0) {
+      notify('Select at least one image first.', true);
+      return;
+    }
     const next = moveItemsToCollection(
       catalog,
       edits,
@@ -252,10 +457,14 @@ export function App() {
     persistEdits(next);
     setSelectedIds([]);
     setSelectMode(false);
+    notify(`Moved ${selectedIds.length} item(s).`);
   };
 
   const handleMarkDuplicate = () => {
-    if (selectedIds.length < 2) return;
+    if (selectedIds.length < 2) {
+      notify('Select at least 2 images to mark as duplicates.', true);
+      return;
+    }
     persistEdits({
       ...edits,
       manualDuplicateGroups: [...edits.manualDuplicateGroups, selectedIds],
@@ -263,6 +472,29 @@ export function App() {
     setSelectedIds([]);
     setSelectMode(false);
     setDupsOpen(true);
+  };
+
+  const handleApplyPeopleTags = (chosenPersonIds: string[]) => {
+    if (!catalog || !tagTargetIds) return;
+    const allPeopleIds = catalog.collections
+      .filter((c) => c.type === 'character')
+      .map((c) => c.id);
+
+    let next = edits;
+    for (const pid of allPeopleIds) {
+      next = toggleItemTag(
+        catalog,
+        next,
+        tagTargetIds,
+        pid,
+        chosenPersonIds.includes(pid)
+      );
+    }
+    persistEdits(next);
+    setTagTargetIds(null);
+    setSelectedIds([]);
+    setSelectMode(false);
+    notify('Updated person tags.');
   };
 
   const handleKeepAllDups = (group: DuplicateGroup) => {
@@ -299,6 +531,7 @@ export function App() {
     await clearOfflineData();
     navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_CACHE' });
     setStorageUsed(0);
+    notify('Offline cache cleared.');
   };
 
   const handleLogout = async () => {
@@ -320,6 +553,18 @@ export function App() {
   if (!session.authenticated) {
     return <AuthGate onAuthenticated={setSession} />;
   }
+
+  const peopleCols =
+    catalog?.collections.filter((c) => c.type === 'character') ?? [];
+
+  const initialTagSelection =
+    tagTargetIds && tagTargetIds.length === 1 && catalog
+      ? catalog.items
+          .find((i) => i.id === tagTargetIds[0])
+          ?.collections.filter((cid) =>
+            peopleCols.some((p) => p.id === cid)
+          ) ?? []
+      : [];
 
   return (
     <div class="appShell">
@@ -382,8 +627,26 @@ export function App() {
             onTogglePersonMatch={() =>
               setPersonMatch((m) => (m === 'any' ? 'all' : 'any'))
             }
-            onCreateCategory={handleCreateCategory}
-            onCreateCollection={handleCreateCollection}
+            onOpenCreateCategory={() => {
+              setManageError(null);
+              setManageModal({ kind: 'create-category' });
+            }}
+            onOpenEditCategory={(type, label) => {
+              setManageError(null);
+              setManageModal({ kind: 'edit-category', type, label });
+            }}
+            onOpenCreateCollection={(type, categoryLabel) => {
+              setManageError(null);
+              setManageModal({
+                kind: 'create-collection',
+                type,
+                categoryLabel,
+              });
+            }}
+            onOpenEditCollection={(id, title, type) => {
+              setManageError(null);
+              setManageModal({ kind: 'edit-collection', id, title, type });
+            }}
             onOpenDuplicates={() => setDupsOpen(true)}
           />
         )}
@@ -392,7 +655,7 @@ export function App() {
           {catalog && (
             <FilterBar
               title={viewTitle}
-              count={visibleItems.length}
+              count={orderedItems.length}
               kindFilter={kindFilter}
               sortOrder={sortOrder}
               density={density}
@@ -417,7 +680,8 @@ export function App() {
           {!error && !catalog && <p class="empty">Loading catalog…</p>}
           {catalog && (
             <JustifiedGrid
-              items={visibleItems}
+              items={orderedItems}
+              sections={albumSections}
               density={density}
               selectMode={selectMode}
               selectedIds={selectedIds}
@@ -440,7 +704,14 @@ export function App() {
           collections={catalog.collections}
           onCopyTo={handleCopyTo}
           onMoveTo={handleMoveTo}
+          onOpenTagPeople={() => setTagTargetIds(selectedIds)}
           onMarkDuplicate={handleMarkDuplicate}
+          onDeleteSelected={() =>
+            setManageModal({
+              kind: 'confirm-delete-items',
+              itemIds: selectedIds,
+            })
+          }
           onClear={() => {
             setSelectedIds([]);
             setSelectMode(false);
@@ -459,17 +730,71 @@ export function App() {
         />
       )}
 
-      {catalog && viewerIndex !== null && visibleItems[viewerIndex] && (
+      {manageModal && (
+        <ManageModal
+          state={manageModal}
+          error={manageError}
+          onSubmitName={handleManageSubmit}
+          onDelete={handleManageDelete}
+          onClose={() => {
+            setManageModal(null);
+            setManageError(null);
+          }}
+        />
+      )}
+
+      {tagTargetIds && catalog && (
+        <TagPeopleModal
+          itemCount={tagTargetIds.length}
+          peopleCols={peopleCols}
+          initialSelectedIds={initialTagSelection}
+          onApply={handleApplyPeopleTags}
+          onCreatePerson={(name) => {
+            const id = slugifyId(`character-${name}`);
+            persistEdits({
+              ...edits,
+              customCollections: [
+                ...edits.customCollections,
+                { id, type: 'character', title: name, coverId: '' },
+              ],
+            });
+          }}
+          onClose={() => setTagTargetIds(null)}
+        />
+      )}
+
+      {catalog && viewerIndex !== null && orderedItems[viewerIndex] && (
         <MediaViewer
-          items={visibleItems}
+          items={orderedItems}
           collections={catalog.collections}
           index={viewerIndex}
           onChangeIndex={setViewerIndex}
+          onOpenTagPeople={(item) => setTagTargetIds([item.id])}
+          onDeleteItem={(item) =>
+            setManageModal({
+              kind: 'confirm-delete-items',
+              itemIds: [item.id],
+            })
+          }
           onToggleTag={(itemId, colId, add) =>
             persistEdits(toggleItemTag(catalog, edits, [itemId], colId, add))
           }
           onClose={() => setViewerIndex(null)}
         />
+      )}
+
+      {toast && (
+        <div class={`toast ${toast.isError ? 'toastErr' : ''}`} role="status">
+          <span>{toast.msg}</span>
+          <button
+            type="button"
+            class="miniIconBtn"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss"
+          >
+            ✕
+          </button>
+        </div>
       )}
     </div>
   );

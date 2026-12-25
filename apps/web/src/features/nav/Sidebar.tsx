@@ -1,4 +1,3 @@
-import { useState } from 'preact/hooks';
 import type { CollectionGroup, CollectionWithCount } from '../../core/collections.js';
 
 interface SidebarProps {
@@ -17,8 +16,10 @@ interface SidebarProps {
   onSelectCollection: (type: string, id: string) => void;
   onTogglePerson: (personId: string) => void;
   onTogglePersonMatch: () => void;
-  onCreateCategory: (label: string) => void;
-  onCreateCollection: (type: string, title: string, parentId?: string) => void;
+  onOpenCreateCategory: () => void;
+  onOpenEditCategory: (type: string, label: string) => void;
+  onOpenCreateCollection: (type: string, categoryLabel: string) => void;
+  onOpenEditCollection: (id: string, title: string, type: string) => void;
   onOpenDuplicates: () => void;
 }
 
@@ -38,37 +39,16 @@ export function Sidebar({
   onSelectCollection,
   onTogglePerson,
   onTogglePersonMatch,
-  onCreateCategory,
-  onCreateCollection,
+  onOpenCreateCategory,
+  onOpenEditCategory,
+  onOpenCreateCollection,
+  onOpenEditCollection,
   onOpenDuplicates,
 }: SidebarProps) {
-  const [addingCat, setAddingCat] = useState(false);
-  const [catName, setCatName] = useState('');
-  const [addingColType, setAddingColType] = useState<string | null>(null);
-  const [colName, setColName] = useState('');
-
   const isAll =
     activeType === null &&
     activeCollectionId === null &&
     selectedPersonIds.length === 0;
-
-  const submitCategory = (e: Event) => {
-    e.preventDefault();
-    const trimmed = catName.trim();
-    if (!trimmed) return;
-    onCreateCategory(trimmed);
-    setCatName('');
-    setAddingCat(false);
-  };
-
-  const submitCollection = (e: Event, type: string) => {
-    e.preventDefault();
-    const trimmed = colName.trim();
-    if (!trimmed) return;
-    onCreateCollection(type, trimmed);
-    setColName('');
-    setAddingColType(null);
-  };
 
   return (
     <>
@@ -108,9 +88,9 @@ export function Sidebar({
             <button
               type="button"
               class="miniBtn"
-              onClick={() => setAddingCat((v) => !v)}
+              onClick={onOpenCreateCategory}
             >
-              + Category
+              + New Category
             </button>
             {selectedPersonIds.length > 1 && (
               <button
@@ -123,21 +103,6 @@ export function Sidebar({
               </button>
             )}
           </div>
-
-          {addingCat && (
-            <form onSubmit={submitCategory} class="inlineForm">
-              <input
-                type="text"
-                placeholder="Category name…"
-                value={catName}
-                onInput={(e) => setCatName((e.target as HTMLInputElement).value)}
-                required
-              />
-              <button type="submit" class="miniBtn miniBtnPrimary">
-                Add
-              </button>
-            </form>
-          )}
         </div>
 
         {groups.map((group) => {
@@ -156,43 +121,31 @@ export function Sidebar({
                     onClose();
                   }}
                 >
-                  <span>{group.label}</span>
+                  <span class="truncate">{group.label}</span>
                 </button>
-                <button
-                  type="button"
-                  class="miniBtn"
-                  title={`Add to ${group.label}`}
-                  onClick={() =>
-                    setAddingColType((t) =>
-                      t === group.type ? null : group.type
-                    )
-                  }
-                >
-                  +
-                </button>
-              </div>
-
-              {addingColType === group.type && (
-                <form
-                  onSubmit={(e) => submitCollection(e, group.type)}
-                  class="inlineForm"
-                >
-                  <input
-                    type="text"
-                    placeholder={
-                      isPeople ? 'Person name…' : 'Album / subcategory…'
-                    }
-                    value={colName}
-                    onInput={(e) =>
-                      setColName((e.target as HTMLInputElement).value)
-                    }
-                    required
-                  />
-                  <button type="submit" class="miniBtn miniBtnPrimary">
-                    Add
+                <div class="sideIconGroup">
+                  <button
+                    type="button"
+                    class="miniIconBtn"
+                    title={`Edit ${group.label}`}
+                    aria-label={`Edit ${group.label}`}
+                    onClick={() => onOpenEditCategory(group.type, group.label)}
+                  >
+                    ✎
                   </button>
-                </form>
-              )}
+                  <button
+                    type="button"
+                    class="miniIconBtn"
+                    title={`Add to ${group.label}`}
+                    aria-label={`Add to ${group.label}`}
+                    onClick={() =>
+                      onOpenCreateCollection(group.type, group.label)
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
 
               <div class="sideList">
                 {group.collections.map((col) => {
@@ -202,36 +155,51 @@ export function Sidebar({
 
                   return (
                     <div key={col.id}>
-                      <button
-                        type="button"
-                        class={`sideItem ${active ? 'sideItemActive' : ''}`}
-                        onClick={() => {
-                          if (isPeople) {
-                            onTogglePerson(col.id);
-                          } else {
-                            onSelectCollection(group.type, col.id);
-                            onClose();
-                          }
-                        }}
-                      >
-                        <span class="sideLabel">
-                          {col.coverId ? (
-                            <img
-                              src={`media/thumb/${col.coverId}.webp`}
-                              width={22}
-                              height={22}
-                              decoding="async"
-                              alt=""
-                            />
-                          ) : (
-                            <span class="avatarMini">
-                              {col.title.charAt(0).toUpperCase()}
-                            </span>
-                          )}
-                          <span class="truncate">{col.title}</span>
-                        </span>
-                        <span class="sideCount">{col.count}</span>
-                      </button>
+                      <div class="sideItemRow">
+                        <button
+                          type="button"
+                          class={`sideItem ${active ? 'sideItemActive' : ''}`}
+                          onClick={() => {
+                            if (isPeople) {
+                              onTogglePerson(col.id);
+                            } else {
+                              onSelectCollection(group.type, col.id);
+                              onClose();
+                            }
+                          }}
+                        >
+                          <span class="sideLabel">
+                            {col.coverId ? (
+                              <img
+                                src={`media/thumb/${col.coverId}.webp`}
+                                width={22}
+                                height={22}
+                                decoding="async"
+                                alt=""
+                              />
+                            ) : (
+                              <span class="avatarMini">
+                                {col.title.charAt(0).toUpperCase()}
+                              </span>
+                            )}
+                            <span class="truncate">{col.title}</span>
+                          </span>
+                          <span class="sideCount">{col.count}</span>
+                        </button>
+                        {col.id !== 'independent' && (
+                          <button
+                            type="button"
+                            class="miniIconBtn sideRowEdit"
+                            title={`Edit ${col.title}`}
+                            aria-label={`Edit ${col.title}`}
+                            onClick={() =>
+                              onOpenEditCollection(col.id, col.title, col.type)
+                            }
+                          >
+                            ✎
+                          </button>
+                        )}
+                      </div>
 
                       {/* Sub-menu: Album by Person inside active Vacation/Album */}
                       {!isPeople &&

@@ -2,11 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { thumbHashToDataURL } from 'thumbhash';
 import type { MediaItem } from '@moialbum/schema';
 import type { GridDensity } from '../../core/collections.js';
-import { computeJustifiedLayout, getVisibleRows } from '../../core/layout.js';
+import {
+  computeJustifiedLayout,
+  computeSectionedLayout,
+  getVisibleHeaders,
+  getVisibleRows,
+  type LayoutSection,
+} from '../../core/layout.js';
 import { formatDuration } from '../../core/format.js';
 
 interface JustifiedGridProps {
   items: MediaItem[];
+  sections?: LayoutSection[] | null;
   density?: GridDensity;
   selectMode?: boolean;
   selectedIds?: string[];
@@ -33,6 +40,7 @@ function getTargetHeight(width: number, density: GridDensity): number {
 
 export function JustifiedGrid({
   items,
+  sections = null,
   density = 'comfortable',
   selectMode = false,
   selectedIds = [],
@@ -83,14 +91,29 @@ export function JustifiedGrid({
   }, []);
 
   const targetHeight = getTargetHeight(width, density);
-  const layout = useMemo(
-    () => computeJustifiedLayout(items, width, targetHeight, 6),
-    [items, width, targetHeight]
-  );
+
+  const sectioned = useMemo(() => {
+    if (!sections || sections.length <= 1) return null;
+    return computeSectionedLayout(sections, width, targetHeight, 6, 44);
+  }, [sections, width, targetHeight]);
+
+  const flatLayout = useMemo(() => {
+    if (sectioned) return null;
+    return computeJustifiedLayout(items, width, targetHeight, 6);
+  }, [sectioned, items, width, targetHeight]);
+
+  const rows = sectioned ? sectioned.rows : flatLayout!.rows;
+  const totalHeight = sectioned ? sectioned.totalHeight : flatLayout!.totalHeight;
 
   const visibleRows = useMemo(
-    () => getVisibleRows(layout.rows, scrollTop, viewportH, 2),
-    [layout.rows, scrollTop, viewportH]
+    () => getVisibleRows(rows, scrollTop, viewportH, 2),
+    [rows, scrollTop, viewportH]
+  );
+
+  const visibleHeaders = useMemo(
+    () =>
+      sectioned ? getVisibleHeaders(sectioned.headers, scrollTop, viewportH, 2) : [],
+    [sectioned, scrollTop, viewportH]
   );
 
   if (items.length === 0) {
@@ -102,8 +125,20 @@ export function JustifiedGrid({
       <div
         ref={containerRef}
         class="gridCanvas"
-        style={{ height: `${layout.totalHeight}px` }}
+        style={{ height: `${totalHeight}px` }}
       >
+        {visibleHeaders.map((h) => (
+          <div
+            key={`hdr-${h.id}`}
+            class="albumDivider"
+            style={{ top: `${h.y}px` }}
+          >
+            <span class="albumDividerTitle">{h.title}</span>
+            <span class="pillCount">{h.count}</span>
+            <span class="albumDividerLine" />
+          </div>
+        ))}
+
         {visibleRows.flatMap((row) =>
           row.tiles.map((tile) => {
             const placeholder = getPlaceholderUrl(tile.item);

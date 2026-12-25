@@ -6,7 +6,9 @@ interface BatchBarProps {
   collections: Collection[];
   onCopyTo: (targetColId: string) => void;
   onMoveTo: (targetColId: string) => void;
+  onOpenTagPeople: () => void;
   onMarkDuplicate: () => void;
+  onDeleteSelected: () => void;
   onClear: () => void;
 }
 
@@ -15,30 +17,33 @@ export function BatchBar({
   collections,
   onCopyTo,
   onMoveTo,
+  onOpenTagPeople,
   onMarkDuplicate,
+  onDeleteSelected,
   onClear,
 }: BatchBarProps) {
-  const [targetId, setTargetId] = useState(collections[0]?.id ?? '');
+  const nonPeople = collections.filter((c) => c.type !== 'character');
+  const [targetId, setTargetId] = useState(nonPeople[0]?.id ?? '');
 
   if (selectedCount === 0) return null;
 
-  const effectiveTarget = targetId || collections[0]?.id || '';
+  const effectiveTarget = targetId || nonPeople[0]?.id || '';
 
   return (
     <div class="batchBar" role="region" aria-label="Selection actions">
       <strong>{selectedCount} selected</strong>
 
-      {collections.length > 0 && (
+      {nonPeople.length > 0 && (
         <div class="batchControls">
           <select
             class="selectCtrl"
-            aria-label="Target album or person"
+            aria-label="Target album"
             value={effectiveTarget}
             onChange={(e) =>
               setTargetId((e.target as HTMLSelectElement).value)
             }
           >
-            {collections.map((c) => (
+            {nonPeople.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.title} ({c.type})
               </option>
@@ -62,14 +67,26 @@ export function BatchBar({
         </div>
       )}
 
-      {selectedCount >= 2 && (
-        <button type="button" class="btn" onClick={onMarkDuplicate}>
-          Mark Duplicate
-        </button>
-      )}
+      <button type="button" class="btn" onClick={onOpenTagPeople}>
+        Tag People
+      </button>
 
-      <button type="button" class="btn" onClick={onClear}>
-        Clear
+      <button type="button" class="btn" onClick={onMarkDuplicate}>
+        Mark Duplicate
+      </button>
+
+      <button type="button" class="btn btnDanger" onClick={onDeleteSelected}>
+        Delete
+      </button>
+
+      <button
+        type="button"
+        class="btn btnIcon"
+        onClick={onClear}
+        aria-label="Cancel selection"
+        title="Cancel (Esc)"
+      >
+        ✕
       </button>
     </div>
   );

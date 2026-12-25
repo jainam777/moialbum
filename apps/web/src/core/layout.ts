@@ -20,6 +20,93 @@ export interface JustifiedLayout {
   totalHeight: number;
 }
 
+export interface LayoutSection {
+  id: string;
+  title: string;
+  items: MediaItem[];
+}
+
+export interface SectionHeader {
+  id: string;
+  title: string;
+  count: number;
+  y: number;
+}
+
+export interface SectionedLayout {
+  headers: SectionHeader[];
+  rows: LayoutRow[];
+  totalHeight: number;
+  orderedItems: MediaItem[];
+}
+
+/**
+ * Computes a justified layout grouped by album sections with bifurcation headers.
+ */
+export function computeSectionedLayout(
+  sections: LayoutSection[],
+  containerWidth: number,
+  targetRowHeight = 220,
+  gap = 6,
+  headerHeight = 44
+): SectionedLayout {
+  if (containerWidth <= 0 || sections.length === 0) {
+    return { headers: [], rows: [], totalHeight: 0, orderedItems: [] };
+  }
+
+  const headers: SectionHeader[] = [];
+  const rows: LayoutRow[] = [];
+  const orderedItems: MediaItem[] = [];
+  let y = 0;
+
+  for (const sec of sections) {
+    if (sec.items.length === 0) continue;
+    headers.push({
+      id: sec.id,
+      title: sec.title,
+      count: sec.items.length,
+      y,
+    });
+    y += headerHeight;
+
+    const sub = computeJustifiedLayout(sec.items, containerWidth, targetRowHeight, gap);
+    const baseIndex = orderedItems.length;
+    orderedItems.push(...sec.items);
+
+    for (const r of sub.rows) {
+      rows.push({
+        y: y + r.y,
+        h: r.h,
+        tiles: r.tiles.map((t) => ({
+          ...t,
+          index: baseIndex + t.index,
+          y: y + t.y,
+        })),
+      });
+    }
+
+    y += sub.totalHeight + 18;
+  }
+
+  return {
+    headers,
+    rows,
+    totalHeight: Math.max(0, y - 12),
+    orderedItems,
+  };
+}
+
+export function getVisibleHeaders(
+  headers: SectionHeader[],
+  scrollTop: number,
+  viewportHeight: number,
+  bufferScreens = 2
+): SectionHeader[] {
+  const minY = Math.max(0, scrollTop - viewportHeight * bufferScreens);
+  const maxY = scrollTop + viewportHeight * (1 + bufferScreens);
+  return headers.filter((h) => h.y + 44 >= minY && h.y <= maxY);
+}
+
 /**
  * Pure justified row layout (Google Photos style).
  * Scales each completed row to exactly fill containerWidth.

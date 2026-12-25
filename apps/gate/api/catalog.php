@@ -28,6 +28,10 @@ function empty_edits(): array
     return [
         'customCategories' => [],
         'customCollections' => [],
+        'categoryOverrides' => new stdClass(),
+        'deletedCategories' => [],
+        'collectionOverrides' => new stdClass(),
+        'deletedCollections' => [],
         'itemTags' => new stdClass(),
         'deletedIds' => [],
         'ignoredDuplicateGroups' => [],
@@ -87,6 +91,10 @@ if ($method === 'POST') {
     $sanitized = [
         'customCategories' => array_values(is_array($edits['customCategories'] ?? null) ? $edits['customCategories'] : []),
         'customCollections' => array_values(is_array($edits['customCollections'] ?? null) ? $edits['customCollections'] : []),
+        'categoryOverrides' => is_array($edits['categoryOverrides'] ?? null) ? $edits['categoryOverrides'] : new stdClass(),
+        'deletedCategories' => array_values(is_array($edits['deletedCategories'] ?? null) ? $edits['deletedCategories'] : []),
+        'collectionOverrides' => is_array($edits['collectionOverrides'] ?? null) ? $edits['collectionOverrides'] : new stdClass(),
+        'deletedCollections' => array_values(is_array($edits['deletedCollections'] ?? null) ? $edits['deletedCollections'] : []),
         'itemTags' => is_array($edits['itemTags'] ?? null) ? $edits['itemTags'] : new stdClass(),
         'deletedIds' => array_values(is_array($edits['deletedIds'] ?? null) ? $edits['deletedIds'] : []),
         'ignoredDuplicateGroups' => array_values(is_array($edits['ignoredDuplicateGroups'] ?? null) ? $edits['ignoredDuplicateGroups'] : []),

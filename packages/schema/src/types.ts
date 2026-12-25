@@ -51,9 +51,13 @@ export interface CustomCategory {
 export interface CatalogEdits {
   customCategories: CustomCategory[];
   customCollections: Collection[];
+  categoryOverrides?: Record<string, string>;
+  deletedCategories?: string[];
+  collectionOverrides?: Record<string, string>;
+  deletedCollections?: string[];
   /** Per-item collection ID overrides (used for tagging, copy, and move). */
   itemTags: Record<string, string[]>;
-  /** Item IDs deleted via duplicate cleanup. */
+  /** Item IDs deleted via duplicate cleanup or individual delete. */
   deletedIds: string[];
   /** Duplicate group keys the user chose to "Keep all". */
   ignoredDuplicateGroups: string[];

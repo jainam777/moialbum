@@ -477,8 +477,11 @@ select {
   flex-direction: column;
 }
 
-/* Filter Bar */
+/* Filter Bar (sticky below 58px navbar) */
 .filterBar {
+  position: sticky;
+  top: 58px;
+  z-index: 25;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1015,6 +1018,134 @@ select {
   color: #0f172a;
   border-color: transparent;
   font-weight: 600;
+}
+
+/* v4: Sticky FilterBar, Album Bifurcation, Clean Sidebar Actions, Modals & Toast */
+.sideIconGroup {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.miniIconBtn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+}
+
+.miniIconBtn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.sideItemRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sideItemRow .sideItem {
+  flex: 1;
+}
+
+.sideRowEdit {
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.sideItemRow:hover .sideRowEdit {
+  opacity: 1;
+}
+
+.albumDivider {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.albumDividerTitle {
+  font-weight: 700;
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+
+.albumDividerLine {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.modalSm {
+  max-width: 420px;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.btnDanger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.vBtnDanger {
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+.tagList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.tagRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.tagRow:hover {
+  background: var(--surface-2);
+}
+
+.toast {
+  position: fixed;
+  top: 70px;
+  right: 16px;
+  z-index: 80;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  border-radius: 10px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+
+.toastErr {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 /* Tablet & Desktop (min-width mobile-first) */
