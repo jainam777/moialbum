@@ -1,4 +1,6 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { IconClose, IconTrash } from '../../ui/Icons.js';
+import { useScrollLock } from '../../ui/useScrollLock.js';
 
 export type ManageModalState =
   | { kind: 'create-category' }
@@ -22,6 +24,9 @@ export function ManageModal({
   onDelete,
   onClose,
 }: ManageModalProps) {
+  useScrollLock(true);
+  const cardRef = useRef<HTMLElement>(null);
+
   const initialVal =
     state.kind === 'edit-category'
       ? state.label
@@ -31,6 +36,10 @@ export function ManageModal({
 
   const [value, setValue] = useState(initialVal);
   const [localErr, setLocalErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    cardRef.current?.focus();
+  }, []);
 
   const isDeleteConfirm = state.kind === 'confirm-delete-items';
   const isEdit =
@@ -43,11 +52,11 @@ export function ManageModal({
         ? 'Manage Category'
         : state.kind === 'create-collection'
           ? state.type === 'character'
-            ? 'New Person'
+            ? 'New Person Tag'
             : `New Album in ${state.categoryLabel}`
           : state.kind === 'edit-collection'
             ? state.type === 'character'
-              ? 'Manage Person'
+              ? 'Manage Person Tag'
               : 'Manage Album'
             : `Delete ${state.itemIds.length} item${state.itemIds.length === 1 ? '' : 's'}?`;
 
@@ -72,7 +81,7 @@ export function ManageModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <section class="modalCard modalSm">
+      <section ref={cardRef} tabIndex={-1} class="modalCard modalSm">
         <header class="modalHead">
           <h2>{heading}</h2>
           <button
@@ -80,8 +89,9 @@ export function ManageModal({
             class="btn btnIcon"
             onClick={onClose}
             aria-label="Cancel"
+            title="Cancel (Esc)"
           >
-            ✕
+            <IconClose />
           </button>
         </header>
 
@@ -105,8 +115,10 @@ export function ManageModal({
                   type="button"
                   class="btn btnDanger"
                   onClick={onDelete}
+                  title="Permanently delete selected items"
                 >
-                  Delete permanently
+                  <IconTrash />
+                  <span>Delete permanently</span>
                 </button>
               </div>
             </>
@@ -138,8 +150,10 @@ export function ManageModal({
                     type="button"
                     class="btn btnDanger"
                     onClick={onDelete}
+                    title="Delete and clean up metadata"
                   >
-                    Delete
+                    <IconTrash />
+                    <span>Delete</span>
                   </button>
                 )}
                 <button type="button" class="btn" onClick={onClose}>

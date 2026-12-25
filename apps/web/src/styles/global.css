@@ -1114,13 +1114,32 @@ select {
   overflow-y: auto;
 }
 
+.tagRowWrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
 .tagRow {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
   border-radius: 8px;
   cursor: pointer;
+}
+
+.vBtn {
+  gap: 5px;
+}
+
+.miniBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .tagRow:hover {

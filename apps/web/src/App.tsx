@@ -18,11 +18,14 @@ import {
 import { findDuplicateGroups, type DuplicateGroup } from './core/duplicates.js';
 import {
   applyCatalogEdits,
+  batchApplyPeopleTags,
   copyItemsToCollection,
+  deleteCollectionAndScrubTags,
   EMPTY_EDITS,
   moveItemsToCollection,
   slugifyId,
   toggleItemTag,
+  upsertCustomCollection,
 } from './core/edits.js';
 import { AuthGate } from './features/auth/AuthGate.js';
 import { BatchBar } from './features/collections/BatchBar.js';
@@ -345,13 +348,14 @@ export function App() {
         setManageError(`"${value}" already exists in ${manageModal.categoryLabel}.`);
         return;
       }
-      await persistEdits({
-        ...edits,
-        customCollections: [
-          ...edits.customCollections,
-          { id, type: manageModal.type, title: value, coverId: '' },
-        ],
-      });
+      await persistEdits(
+        upsertCustomCollection(edits, {
+          id,
+          type: manageModal.type,
+          title: value,
+          coverId: '',
+        })
+      );
       setManageModal(null);
       notify(`Created "${value}".`);
       return;
@@ -398,18 +402,17 @@ export function App() {
         setManageError('Uncategorized cannot be deleted.');
         return;
       }
-      await persistEdits({
-        ...edits,
-        deletedCollections: Array.from(
-          new Set([...(edits.deletedCollections ?? []), manageModal.id])
-        ),
-      });
+      if (catalog) {
+        await persistEdits(
+          deleteCollectionAndScrubTags(catalog, edits, manageModal.id)
+        );
+      }
       if (activeCollectionId === manageModal.id) {
         setActiveCollectionId(null);
       }
       setSelectedPersonIds((prev) => prev.filter((id) => id !== manageModal.id));
       setManageModal(null);
-      notify(`Deleted "${manageModal.title}".`);
+      notify(`Deleted "${manageModal.title}" and cleaned up tags.`);
       return;
     }
 
@@ -474,23 +477,19 @@ export function App() {
     setDupsOpen(true);
   };
 
-  const handleApplyPeopleTags = (chosenPersonIds: string[]) => {
+  const handleApplyPeopleTags = async (
+    chosenPersonIds: string[],
+    mode: 'add' | 'replace'
+  ) => {
     if (!catalog || !tagTargetIds) return;
-    const allPeopleIds = catalog.collections
-      .filter((c) => c.type === 'character')
-      .map((c) => c.id);
-
-    let next = edits;
-    for (const pid of allPeopleIds) {
-      next = toggleItemTag(
-        catalog,
-        next,
-        tagTargetIds,
-        pid,
-        chosenPersonIds.includes(pid)
-      );
-    }
-    persistEdits(next);
+    const next = batchApplyPeopleTags(
+      catalog,
+      edits,
+      tagTargetIds,
+      chosenPersonIds,
+      mode
+    );
+    await persistEdits(next);
     setTagTargetIds(null);
     setSelectedIds([]);
     setSelectMode(false);
@@ -660,9 +659,20 @@ export function App() {
               sortOrder={sortOrder}
               density={density}
               selectMode={selectMode}
+              allSelected={
+                orderedItems.length > 0 &&
+                selectedIds.length === orderedItems.length
+              }
               onToggleSelectMode={() => {
                 setSelectMode((v) => !v);
                 setSelectedIds([]);
+              }}
+              onToggleSelectAll={() => {
+                if (selectedIds.length === orderedItems.length) {
+                  setSelectedIds([]);
+                } else {
+                  setSelectedIds(orderedItems.map((i) => i.id));
+                }
               }}
               onSelectKind={(k) => {
                 setKindFilter(k);
@@ -749,15 +759,32 @@ export function App() {
           peopleCols={peopleCols}
           initialSelectedIds={initialTagSelection}
           onApply={handleApplyPeopleTags}
-          onCreatePerson={(name) => {
+          onCreatePerson={async (name) => {
             const id = slugifyId(`character-${name}`);
-            persistEdits({
-              ...edits,
-              customCollections: [
-                ...edits.customCollections,
-                { id, type: 'character', title: name, coverId: '' },
-              ],
+            await persistEdits(
+              upsertCustomCollection(edits, {
+                id,
+                type: 'character',
+                title: name,
+                coverId: '',
+              })
+            );
+            notify(`Added person "${name}".`);
+            return id;
+          }}
+          onRenamePerson={(id, title) => {
+            setManageError(null);
+            setManageModal({
+              kind: 'edit-collection',
+              id,
+              title,
+              type: 'character',
             });
+          }}
+          onDeletePerson={(id, title) => {
+            persistEdits(deleteCollectionAndScrubTags(catalog, edits, id));
+            setSelectedPersonIds((prev) => prev.filter((x) => x !== id));
+            notify(`Deleted "${title}" and cleaned up tags.`);
           }}
           onClose={() => setTagTargetIds(null)}
         />

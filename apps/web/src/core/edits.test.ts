@@ -4,10 +4,13 @@ import { getPeopleInCollection } from './collections.js';
 import { findDuplicateGroups } from './duplicates.js';
 import {
   applyCatalogEdits,
+  batchApplyPeopleTags,
   copyItemsToCollection,
+  deleteCollectionAndScrubTags,
   EMPTY_EDITS,
   moveItemsToCollection,
   toggleItemTag,
+  upsertCustomCollection,
 } from './edits.js';
 
 const baseCatalog: Catalog = {
@@ -35,7 +38,7 @@ const baseCatalog: Catalog = {
       w: 1600,
       h: 1200,
       takenAt: 1735000000500,
-      thumbHash: new Uint8Array([1, 2, 3]), // same thumbHash -> near-duplicate
+      thumbHash: new Uint8Array([1, 2, 3]),
       originalExt: '.jpg',
       originalBytes: 1000,
       collections: ['jaipur'],
@@ -83,5 +86,36 @@ describe('edits, person sub-menu, copy/move, and duplicate detection', () => {
       ignoredDuplicateGroups: [groups[0].key],
     });
     expect(ignored).toHaveLength(0);
+  });
+
+  it('scrubs deleted tag from itemTags and allows re-creating deleted person', () => {
+    let edits = upsertCustomCollection(EMPTY_EDITS, {
+      id: 'character-jainam',
+      type: 'character',
+      title: 'Jainam',
+      coverId: '',
+    });
+    edits = batchApplyPeopleTags(
+      baseCatalog,
+      edits,
+      ['p1', 'p2'],
+      ['character-jainam'],
+      'add'
+    );
+    expect(edits.itemTags.p1).toContain('character-jainam');
+
+    edits = deleteCollectionAndScrubTags(baseCatalog, edits, 'character-jainam');
+    expect(edits.itemTags.p1).not.toContain('character-jainam');
+    expect(edits.deletedCollections).toContain('character-jainam');
+
+    edits = upsertCustomCollection(edits, {
+      id: 'character-jainam',
+      type: 'character',
+      title: 'Jainam',
+      coverId: '',
+    });
+    expect(edits.deletedCollections).not.toContain('character-jainam');
+    const merged = applyCatalogEdits(baseCatalog, edits);
+    expect(merged.collections.some((c) => c.id === 'character-jainam')).toBe(true);
   });
 });

@@ -10,7 +10,7 @@ import type { CollectionPlugin } from './ports.js';
 export const DEFAULT_COLLECTION_PLUGINS: CollectionPlugin[] = [
   {
     type: 'character',
-    label: 'People & Pets',
+    label: 'Photos By People',
     sort: (a, b) => a.title.localeCompare(b.title),
   },
   {

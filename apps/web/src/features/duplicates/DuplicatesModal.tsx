@@ -1,5 +1,8 @@
+import { useEffect, useRef } from 'preact/hooks';
 import type { DuplicateGroup } from '../../core/duplicates.js';
 import { formatBytes, formatDate } from '../../core/format.js';
+import { IconClose, IconTrash } from '../../ui/Icons.js';
+import { useScrollLock } from '../../ui/useScrollLock.js';
 
 interface DuplicatesModalProps {
   groups: DuplicateGroup[];
@@ -18,9 +21,24 @@ export function DuplicatesModal({
   onDeleteAll,
   onClose,
 }: DuplicatesModalProps) {
+  useScrollLock(true);
+  const cardRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    cardRef.current?.focus();
+  }, []);
+
   return (
-    <div class="modalBackdrop" role="dialog" aria-modal="true" aria-label="Duplicate review">
-      <section class="modalCard">
+    <div
+      class="modalBackdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Duplicate review"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <section ref={cardRef} tabIndex={-1} class="modalCard">
         <header class="modalHead">
           <div>
             <h2>Duplicate Review</h2>
@@ -28,8 +46,14 @@ export function DuplicatesModal({
               {groups.length} duplicate group{groups.length === 1 ? '' : 's'} found
             </p>
           </div>
-          <button type="button" class="btn btnIcon" onClick={onClose} aria-label="Close">
-            ✕
+          <button
+            type="button"
+            class="btn btnIcon"
+            onClick={onClose}
+            aria-label="Close"
+            title="Close (Esc)"
+          >
+            <IconClose />
           </button>
         </header>
 
@@ -50,7 +74,8 @@ export function DuplicatesModal({
                         alt=""
                       />
                       <span class="metaText">
-                        #{idx + 1} · {item.w}×{item.h} · {formatBytes(item.originalBytes)}
+                        #{idx + 1} · {item.w}×{item.h} ·{' '}
+                        {formatBytes(item.originalBytes)}
                       </span>
                       <span class="metaText">{formatDate(item.takenAt)}</span>
                     </div>
@@ -63,6 +88,7 @@ export function DuplicatesModal({
                     class="btn"
                     disabled={busy}
                     onClick={() => onKeepAll(group)}
+                    title="Keep all copies in this group"
                   >
                     Keep duplicates
                   </button>
@@ -71,16 +97,19 @@ export function DuplicatesModal({
                     class="btn btnPrimary"
                     disabled={busy}
                     onClick={() => onKeepOne(group)}
+                    title="Keep #1 and delete the other copies from server"
                   >
                     Keep only 1
                   </button>
                   <button
                     type="button"
-                    class="btn menuDanger"
+                    class="btn btnDanger"
                     disabled={busy}
                     onClick={() => onDeleteAll(group)}
+                    title="Delete all copies in this group from server"
                   >
-                    Delete all
+                    <IconTrash />
+                    <span>Delete all</span>
                   </button>
                 </div>
               </div>

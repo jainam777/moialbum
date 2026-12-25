@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { Collection } from '@moialbum/schema';
+import { IconClose, IconCopy, IconTag, IconTrash } from '../../ui/Icons.js';
 
 interface BatchBarProps {
   selectedCount: number;
@@ -38,6 +39,7 @@ export function BatchBar({
           <select
             class="selectCtrl"
             aria-label="Target album"
+            title="Choose target album"
             value={effectiveTarget}
             onChange={(e) =>
               setTargetId((e.target as HTMLSelectElement).value)
@@ -54,29 +56,49 @@ export function BatchBar({
             type="button"
             class="btn"
             onClick={() => effectiveTarget && onCopyTo(effectiveTarget)}
+            title="Copy selected items into target album"
           >
-            Copy to
+            <IconCopy />
+            <span>Copy</span>
           </button>
           <button
             type="button"
             class="btn"
             onClick={() => effectiveTarget && onMoveTo(effectiveTarget)}
+            title="Move selected items to target album"
           >
-            Move to
+            Move
           </button>
         </div>
       )}
 
-      <button type="button" class="btn" onClick={onOpenTagPeople}>
-        Tag People
+      <button
+        type="button"
+        class="btn btnPrimary"
+        onClick={onOpenTagPeople}
+        title="Bulk tag people on selected items"
+      >
+        <IconTag />
+        <span>Tag People</span>
       </button>
 
-      <button type="button" class="btn" onClick={onMarkDuplicate}>
-        Mark Duplicate
+      <button
+        type="button"
+        class="btn"
+        onClick={onMarkDuplicate}
+        title="Group selected items for duplicate review"
+      >
+        Duplicate
       </button>
 
-      <button type="button" class="btn btnDanger" onClick={onDeleteSelected}>
-        Delete
+      <button
+        type="button"
+        class="btn btnDanger"
+        onClick={onDeleteSelected}
+        title="Bulk delete selected items permanently"
+      >
+        <IconTrash />
+        <span>Delete</span>
       </button>
 
       <button
@@ -84,9 +106,9 @@ export function BatchBar({
         class="btn btnIcon"
         onClick={onClear}
         aria-label="Cancel selection"
-        title="Cancel (Esc)"
+        title="Cancel selection (Esc)"
       >
-        ✕
+        <IconClose />
       </button>
     </div>
   );

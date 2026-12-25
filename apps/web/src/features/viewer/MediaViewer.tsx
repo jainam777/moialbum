@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Collection, MediaItem } from '@moialbum/schema';
 import { formatBytes, formatDate, formatDuration } from '../../core/format.js';
+import {
+  IconClose,
+  IconDownload,
+  IconInfo,
+  IconShare,
+  IconTag,
+  IconTrash,
+} from '../../ui/Icons.js';
+import { useScrollLock } from '../../ui/useScrollLock.js';
 
 interface MediaViewerProps {
   items: MediaItem[];
@@ -44,14 +53,8 @@ export function MediaViewer({
     null
   );
 
-  // Lock background page scroll while viewer is open
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
+  // Lock background page scroll while viewer is open (reference-counted)
+  useScrollLock(true);
 
   // Reset zoom/pan when changing item
   useEffect(() => {
@@ -255,7 +258,8 @@ export function MediaViewer({
             aria-label="Tag people"
             title="Tag people in this image"
           >
-            Tag
+            <IconTag />
+            <span class="hideSm">Tag</span>
           </button>
 
           <button
@@ -263,9 +267,10 @@ export function MediaViewer({
             class="vBtn"
             onClick={handleShare}
             aria-label="Share"
-            title="Share image"
+            title="Share image link (Checkout MoiAlbum)"
           >
-            {shareToast ?? 'Share'}
+            <IconShare />
+            <span class="hideSm">{shareToast ?? 'Share'}</span>
           </button>
 
           <button
@@ -273,9 +278,9 @@ export function MediaViewer({
             class={`vBtn ${infoOpen ? 'vBtnActive' : ''}`}
             onClick={() => setInfoOpen((v) => !v)}
             aria-label="Details"
-            title="Media info"
+            title="Toggle media details & tags"
           >
-            ⓘ
+            <IconInfo />
           </button>
 
           <button
@@ -283,18 +288,19 @@ export function MediaViewer({
             class="vBtn vBtnDanger"
             onClick={() => onDeleteItem(item)}
             aria-label="Delete image"
-            title="Delete permanently"
+            title="Delete image permanently"
           >
-            Delete
+            <IconTrash />
           </button>
 
           <a
             class="vBtn vBtnAccent"
             href={originalHref}
             download={`moialbum-${item.id}${item.originalExt}`}
+            title="Download GPS-stripped original file"
           >
-            <span class="hideSm">Download </span>
-            {formatBytes(item.originalBytes)}
+            <IconDownload />
+            <span class="hideSm">{formatBytes(item.originalBytes)}</span>
           </a>
 
           <button
@@ -302,8 +308,9 @@ export function MediaViewer({
             class="vBtn"
             onClick={onClose}
             aria-label="Close viewer"
+            title="Close viewer (Esc)"
           >
-            ✕
+            <IconClose />
           </button>
         </div>
       </header>

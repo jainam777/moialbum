@@ -1,12 +1,16 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Collection } from '@moialbum/schema';
+import { IconClose, IconEdit, IconPlus, IconTrash } from '../../ui/Icons.js';
+import { useScrollLock } from '../../ui/useScrollLock.js';
 
 interface TagPeopleModalProps {
   itemCount: number;
   peopleCols: Collection[];
   initialSelectedIds: string[];
-  onApply: (selectedPersonIds: string[]) => void;
-  onCreatePerson: (name: string) => void;
+  onApply: (selectedPersonIds: string[], mode: 'add' | 'replace') => void;
+  onCreatePerson: (name: string) => Promise<string | null>;
+  onRenamePerson: (id: string, title: string) => void;
+  onDeletePerson: (id: string, title: string) => void;
   onClose: () => void;
 }
 
@@ -16,11 +20,23 @@ export function TagPeopleModal({
   initialSelectedIds,
   onApply,
   onCreatePerson,
+  onRenamePerson,
+  onDeletePerson,
   onClose,
 }: TagPeopleModalProps) {
+  useScrollLock(true);
+  const cardRef = useRef<HTMLElement>(null);
+
   const [selected, setSelected] = useState<string[]>(initialSelectedIds);
+  const [mode, setMode] = useState<'add' | 'replace'>(
+    itemCount > 1 ? 'add' : 'replace'
+  );
   const [newName, setNewName] = useState('');
   const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    cardRef.current?.focus();
+  }, []);
 
   const toggle = (id: string) => {
     setSelected((prev) =>
@@ -28,7 +44,7 @@ export function TagPeopleModal({
     );
   };
 
-  const handleAddPerson = (e: Event) => {
+  const handleAddPerson = async (e: Event) => {
     e.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) {
@@ -40,7 +56,12 @@ export function TagPeopleModal({
       return;
     }
     setErr(null);
-    onCreatePerson(trimmed);
+    const createdId = await onCreatePerson(trimmed);
+    if (createdId) {
+      setSelected((prev) =>
+        prev.includes(createdId) ? prev : [...prev, createdId]
+      );
+    }
     setNewName('');
   };
 
@@ -54,7 +75,7 @@ export function TagPeopleModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <section class="modalCard modalSm">
+      <section ref={cardRef} tabIndex={-1} class="modalCard modalSm">
         <header class="modalHead">
           <h2>
             Tag People ({itemCount} item{itemCount === 1 ? '' : 's'})
@@ -64,8 +85,9 @@ export function TagPeopleModal({
             class="btn btnIcon"
             onClick={onClose}
             aria-label="Cancel"
+            title="Cancel (Esc)"
           >
-            ✕
+            <IconClose />
           </button>
         </header>
 
@@ -77,10 +99,36 @@ export function TagPeopleModal({
               value={newName}
               onInput={(e) => setNewName((e.target as HTMLInputElement).value)}
             />
-            <button type="submit" class="btn">
-              + Add
+            <button
+              type="submit"
+              class="btn"
+              title="Create new person tag"
+            >
+              <IconPlus />
+              <span>Add</span>
             </button>
           </form>
+
+          {itemCount > 1 && (
+            <div class="segGroup" role="group" aria-label="Bulk tag mode">
+              <button
+                type="button"
+                class={`segBtn ${mode === 'add' ? 'segBtnActive' : ''}`}
+                onClick={() => setMode('add')}
+                title="Keep existing people on each photo and add selected"
+              >
+                Add to existing
+              </button>
+              <button
+                type="button"
+                class={`segBtn ${mode === 'replace' ? 'segBtnActive' : ''}`}
+                onClick={() => setMode('replace')}
+                title="Replace all person tags on selected photos"
+              >
+                Replace tags
+              </button>
+            </div>
+          )}
 
           {err && (
             <p class="errorMsg" role="alert">
@@ -95,14 +143,36 @@ export function TagPeopleModal({
               {peopleCols.map((p) => {
                 const checked = selected.includes(p.id);
                 return (
-                  <label key={p.id} class="tagRow">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggle(p.id)}
-                    />
-                    <span>{p.title}</span>
-                  </label>
+                  <div key={p.id} class="tagRowWrap">
+                    <label class="tagRow">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggle(p.id)}
+                      />
+                      <span class="truncate">{p.title}</span>
+                    </label>
+                    <div class="sideIconGroup">
+                      <button
+                        type="button"
+                        class="miniIconBtn"
+                        title={`Rename "${p.title}"`}
+                        aria-label={`Rename ${p.title}`}
+                        onClick={() => onRenamePerson(p.id, p.title)}
+                      >
+                        <IconEdit />
+                      </button>
+                      <button
+                        type="button"
+                        class="miniIconBtn"
+                        title={`Delete "${p.title}" tag`}
+                        aria-label={`Delete ${p.title}`}
+                        onClick={() => onDeletePerson(p.id, p.title)}
+                      >
+                        <IconTrash />
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -115,7 +185,7 @@ export function TagPeopleModal({
             <button
               type="button"
               class="btn btnPrimary"
-              onClick={() => onApply(selected)}
+              onClick={() => onApply(selected, mode)}
             >
               Save Tags
             </button>

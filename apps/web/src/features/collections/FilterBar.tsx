@@ -8,7 +8,9 @@ interface FilterBarProps {
   sortOrder: SortOrder;
   density: GridDensity;
   selectMode: boolean;
+  allSelected: boolean;
   onToggleSelectMode: () => void;
+  onToggleSelectAll: () => void;
   onSelectKind: (k: MediaKind | 'all') => void;
   onSelectSort: (s: SortOrder) => void;
   onSelectDensity: (d: GridDensity) => void;
@@ -21,7 +23,9 @@ export function FilterBar({
   sortOrder,
   density,
   selectMode,
+  allSelected,
   onToggleSelectMode,
+  onToggleSelectAll,
   onSelectKind,
   onSelectSort,
   onSelectDensity,
@@ -34,10 +38,30 @@ export function FilterBar({
       </div>
 
       <div class="filterControls">
+        {selectMode && count > 0 && (
+          <button
+            type="button"
+            class="btn"
+            onClick={onToggleSelectAll}
+            title={
+              allSelected
+                ? 'Deselect all visible items'
+                : 'Select all visible items for bulk tagging or delete'
+            }
+          >
+            {allSelected ? 'Deselect All' : 'Select All'}
+          </button>
+        )}
+
         <button
           type="button"
           class={`btn ${selectMode ? 'btnPrimary' : ''}`}
           onClick={onToggleSelectMode}
+          title={
+            selectMode
+              ? 'Exit selection mode (Esc)'
+              : 'Select multiple items for bulk tag, copy, move, or delete'
+          }
         >
           {selectMode ? 'Done' : 'Select'}
         </button>
@@ -49,6 +73,7 @@ export function FilterBar({
               type="button"
               class={`segBtn ${kindFilter === k ? 'segBtnActive' : ''}`}
               onClick={() => onSelectKind(k)}
+              title={`Show ${k === 'all' ? 'all media' : k + 's'}`}
             >
               {k === 'all' ? 'All' : k === 'photo' ? 'Photos' : 'Videos'}
             </button>
@@ -58,6 +83,7 @@ export function FilterBar({
         <select
           class="selectCtrl"
           aria-label="Sort order"
+          title="Sort order"
           value={sortOrder}
           onChange={(e) =>
             onSelectSort((e.target as HTMLSelectElement).value as SortOrder)
@@ -70,6 +96,7 @@ export function FilterBar({
         <select
           class="selectCtrl"
           aria-label="Grid density"
+          title="Grid thumbnail density"
           value={density}
           onChange={(e) =>
             onSelectDensity(
