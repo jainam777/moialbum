@@ -161,6 +161,7 @@ export function App() {
     };
 
     checkRelease();
+    const poll = window.setInterval(checkRelease, 60_000);
     const onVis = () => {
       if (document.visibilityState === 'visible') checkRelease();
     };
@@ -171,6 +172,7 @@ export function App() {
 
     return () => {
       cancelled = true;
+      window.clearInterval(poll);
       document.removeEventListener('visibilitychange', onVis);
       navigator.serviceWorker?.removeEventListener(
         'controllerchange',
