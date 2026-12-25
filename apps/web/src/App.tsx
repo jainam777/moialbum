@@ -68,7 +68,6 @@ export function App() {
   const [activeType, setActiveType] = useState<string | null>(null);
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
   const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>([]);
-  const [personMatch, setPersonMatch] = useState<'any' | 'all'>('any');
   const [kindFilter, setKindFilter] = useState<MediaKind | 'all'>('all');
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const [density, setDensity] = useState<GridDensity>('comfortable');
@@ -233,7 +232,7 @@ export function App() {
       sortOrder,
       searchQuery,
       personIds: selectedPersonIds,
-      personMatch,
+      personMatch: 'any',
     });
   }, [
     catalog,
@@ -243,7 +242,6 @@ export function App() {
     sortOrder,
     searchQuery,
     selectedPersonIds,
-    personMatch,
   ]);
 
   // Bifurcate into album sections when browsing All Memories or a Category
@@ -566,7 +564,13 @@ export function App() {
           setSearchQuery(q);
           setViewerIndex(null);
         }}
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onToggleSidebar={() => {
+          setSidebarOpen((v) => {
+            const next = !v;
+            if (next) setSelectedIds([]);
+            return next;
+          });
+        }}
         theme={theme}
         onToggleTheme={() =>
           setTheme((t) => (t === 'light' ? 'dark' : 'light'))
@@ -587,46 +591,52 @@ export function App() {
             activeCollectionId={activeCollectionId}
             peopleInActiveAlbum={peopleInActiveAlbum}
             selectedPersonIds={selectedPersonIds}
-            personMatch={personMatch}
             duplicateCount={duplicateGroups.length}
             onSelectAll={() => {
               setActiveType(null);
               setActiveCollectionId(null);
               setSelectedPersonIds([]);
+              setSelectedIds([]);
               setViewerIndex(null);
             }}
             onSelectType={(t) => {
               setActiveType(t);
               setActiveCollectionId(null);
               setSelectedPersonIds([]);
+              setSelectedIds([]);
               setViewerIndex(null);
             }}
             onSelectCollection={(t, id) => {
               setActiveType(t);
               setActiveCollectionId(id);
               setSelectedPersonIds([]);
+              setSelectedIds([]);
               setViewerIndex(null);
             }}
-            onTogglePerson={(pid) => {
-              setSelectedPersonIds((prev) =>
-                prev.includes(pid)
-                  ? prev.filter((x) => x !== pid)
-                  : [...prev, pid]
-              );
+            onSelectPerson={(pid) => {
+              setActiveType(null);
+              setActiveCollectionId(null);
+              setSelectedPersonIds([pid]);
+              setSelectedIds([]);
               setViewerIndex(null);
             }}
-            onTogglePersonMatch={() =>
-              setPersonMatch((m) => (m === 'any' ? 'all' : 'any'))
-            }
+            onSelectAlbumPerson={(pid) => {
+              setSelectedPersonIds([pid]);
+              setSelectedIds([]);
+              setViewerIndex(null);
+            }}
             onOpenCreateCategory={() => {
+              setSidebarOpen(false);
               setManageError(null);
               setManageModal({ kind: 'create-category' });
             }}
             onOpenEditCategory={(type, label) => {
+              setSidebarOpen(false);
               setManageError(null);
               setManageModal({ kind: 'edit-category', type, label });
             }}
             onOpenCreateCollection={(type, categoryLabel) => {
+              setSidebarOpen(false);
               setManageError(null);
               setManageModal({
                 kind: 'create-collection',
@@ -635,10 +645,14 @@ export function App() {
               });
             }}
             onOpenEditCollection={(id, title, type) => {
+              setSidebarOpen(false);
               setManageError(null);
               setManageModal({ kind: 'edit-collection', id, title, type });
             }}
-            onOpenDuplicates={() => setDupsOpen(true)}
+            onOpenDuplicates={() => {
+              setSidebarOpen(false);
+              setDupsOpen(true);
+            }}
           />
         )}
 
@@ -682,14 +696,16 @@ export function App() {
               sections={albumSections}
               density={density}
               selectedIds={selectedIds}
-              onToggleSelect={(id) =>
+              onToggleSelect={(id) => {
+                setSidebarOpen(false);
                 setSelectedIds((prev) =>
                   prev.includes(id)
                     ? prev.filter((x) => x !== id)
                     : [...prev, id]
-                )
-              }
+                );
+              }}
               onToggleSelectGroup={(groupIds) => {
+                setSidebarOpen(false);
                 setSelectedIds((prev) => {
                   const set = new Set(prev);
                   const allIn = groupIds.every((id) => set.has(id));
@@ -700,7 +716,10 @@ export function App() {
                   return Array.from(set);
                 });
               }}
-              onSelect={setViewerIndex}
+              onSelect={(idx) => {
+                setSidebarOpen(false);
+                setViewerIndex(idx);
+              }}
             />
           )}
         </main>

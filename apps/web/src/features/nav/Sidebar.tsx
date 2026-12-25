@@ -10,13 +10,12 @@ interface SidebarProps {
   activeCollectionId: string | null;
   peopleInActiveAlbum: CollectionWithCount[];
   selectedPersonIds: string[];
-  personMatch: 'any' | 'all';
   duplicateCount: number;
   onSelectAll: () => void;
   onSelectType: (type: string) => void;
   onSelectCollection: (type: string, id: string) => void;
-  onTogglePerson: (personId: string) => void;
-  onTogglePersonMatch: () => void;
+  onSelectPerson: (personId: string) => void;
+  onSelectAlbumPerson: (personId: string) => void;
   onOpenCreateCategory: () => void;
   onOpenEditCategory: (type: string, label: string) => void;
   onOpenCreateCollection: (type: string, categoryLabel: string) => void;
@@ -33,13 +32,12 @@ export function Sidebar({
   activeCollectionId,
   peopleInActiveAlbum,
   selectedPersonIds,
-  personMatch,
   duplicateCount,
   onSelectAll,
   onSelectType,
   onSelectCollection,
-  onTogglePerson,
-  onTogglePersonMatch,
+  onSelectPerson,
+  onSelectAlbumPerson,
   onOpenCreateCategory,
   onOpenEditCategory,
   onOpenCreateCollection,
@@ -91,28 +89,23 @@ export function Sidebar({
             <button
               type="button"
               class="miniBtn"
-              onClick={onOpenCreateCategory}
+              onClick={() => {
+                onClose();
+                onOpenCreateCategory();
+              }}
               title="Create a new category"
             >
               <IconPlus />
               <span>New Category</span>
             </button>
-            {selectedPersonIds.length > 1 && (
-              <button
-                type="button"
-                class="miniBtn"
-                onClick={onTogglePersonMatch}
-                title="Switch between matching ANY or ALL selected people"
-              >
-                Match: {personMatch.toUpperCase()}
-              </button>
-            )}
           </div>
         </div>
 
         {groups.map((group) => {
           const groupActive =
-            activeType === group.type && activeCollectionId === null;
+            activeType === group.type &&
+            activeCollectionId === null &&
+            selectedPersonIds.length === 0;
           const isPeople = group.type === 'character';
 
           return (
@@ -135,7 +128,10 @@ export function Sidebar({
                     class="miniIconBtn"
                     title={`Rename or delete ${group.label}`}
                     aria-label={`Edit ${group.label}`}
-                    onClick={() => onOpenEditCategory(group.type, group.label)}
+                    onClick={() => {
+                      onClose();
+                      onOpenEditCategory(group.type, group.label);
+                    }}
                   >
                     <IconEdit />
                   </button>
@@ -148,9 +144,10 @@ export function Sidebar({
                         : `Create album in ${group.label}`
                     }
                     aria-label={`Add to ${group.label}`}
-                    onClick={() =>
-                      onOpenCreateCollection(group.type, group.label)
-                    }
+                    onClick={() => {
+                      onClose();
+                      onOpenCreateCollection(group.type, group.label);
+                    }}
                   >
                     <IconPlus />
                   </button>
@@ -160,8 +157,10 @@ export function Sidebar({
               <div class="sideList">
                 {group.collections.map((col) => {
                   const active = isPeople
-                    ? selectedPersonIds.includes(col.id)
-                    : activeCollectionId === col.id;
+                    ? activeCollectionId === null &&
+                      selectedPersonIds.includes(col.id)
+                    : activeCollectionId === col.id &&
+                      selectedPersonIds.length === 0;
 
                   return (
                     <div key={col.id}>
@@ -176,11 +175,11 @@ export function Sidebar({
                           }
                           onClick={() => {
                             if (isPeople) {
-                              onTogglePerson(col.id);
+                              onSelectPerson(col.id);
                             } else {
                               onSelectCollection(group.type, col.id);
-                              onClose();
                             }
+                            onClose();
                           }}
                         >
                           <span class="sideLabel">
@@ -207,9 +206,10 @@ export function Sidebar({
                             class="miniIconBtn sideRowEdit"
                             title={`Rename or delete "${col.title}"`}
                             aria-label={`Edit ${col.title}`}
-                            onClick={() =>
-                              onOpenEditCollection(col.id, col.title, col.type)
-                            }
+                            onClick={() => {
+                              onClose();
+                              onOpenEditCollection(col.id, col.title, col.type);
+                            }}
                           >
                             <IconEdit />
                           </button>
@@ -232,7 +232,7 @@ export function Sidebar({
                                   class={`sideItem sideSubItem ${pActive ? 'sideItemActive' : ''}`}
                                   title={`Filter ${col.title} by ${person.title}`}
                                   onClick={() => {
-                                    onTogglePerson(person.id);
+                                    onSelectAlbumPerson(person.id);
                                     onClose();
                                   }}
                                 >

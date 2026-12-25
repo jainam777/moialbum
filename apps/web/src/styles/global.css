@@ -515,26 +515,35 @@ select {
 .filterControls {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+}
+
+.filterControls::-webkit-scrollbar {
+  display: none;
 }
 
 .segGroup {
   display: inline-flex;
   background: var(--surface-2);
-  padding: 3px;
+  padding: 2px;
   border-radius: 8px;
   border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .segBtn {
   border: 0;
   background: transparent;
-  padding: 5px 10px;
+  padding: 4px 8px;
   border-radius: 6px;
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   cursor: pointer;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .segBtnActive {
@@ -545,12 +554,13 @@ select {
 }
 
 .selectCtrl {
-  padding: 6px 10px;
+  padding: 5px 8px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 /* Grid */
@@ -920,27 +930,66 @@ select {
 
 .batchBar {
   position: fixed;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 0;
+  left: 0;
+  right: 0;
   z-index: 45;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border-top: 1px solid var(--border);
   box-shadow: var(--shadow);
-  border-radius: 12px;
-  padding: 10px 14px;
+  border-radius: 16px 16px 0 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.batchHead {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-width: calc(100vw - 24px);
+  justify-content: space-between;
 }
 
 .batchControls {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+}
+
+.batchSelect {
+  flex: 1;
+  min-width: 0;
+}
+
+.batchActions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.batchActions .btn {
+  justify-content: center;
+  padding: 8px 6px;
+  font-size: 0.8rem;
+}
+
+@media (min-width: 768px) {
+  .batchBar {
+    bottom: 16px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 14px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .batchActions {
+    display: flex;
+  }
 }
 
 .modalBackdrop {

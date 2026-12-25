@@ -32,12 +32,23 @@ export function BatchBar({
 
   return (
     <div class="batchBar" role="region" aria-label="Selection actions">
-      <strong>{selectedCount} selected</strong>
+      <div class="batchHead">
+        <strong>{selectedCount} selected</strong>
+        <button
+          type="button"
+          class="btn btnIcon"
+          onClick={onClear}
+          aria-label="Cancel selection"
+          title="Cancel selection (Esc)"
+        >
+          <IconClose />
+        </button>
+      </div>
 
       {nonPeople.length > 0 && (
         <div class="batchControls">
           <select
-            class="selectCtrl"
+            class="selectCtrl batchSelect"
             aria-label="Target album"
             title="Choose target album"
             value={effectiveTarget}
@@ -72,44 +83,36 @@ export function BatchBar({
         </div>
       )}
 
-      <button
-        type="button"
-        class="btn btnPrimary"
-        onClick={onOpenTagPeople}
-        title="Bulk tag people on selected items"
-      >
-        <IconTag />
-        <span>Tag People</span>
-      </button>
+      <div class="batchActions">
+        <button
+          type="button"
+          class="btn btnPrimary"
+          onClick={onOpenTagPeople}
+          title="Bulk tag people on selected items"
+        >
+          <IconTag />
+          <span>Tag People</span>
+        </button>
 
-      <button
-        type="button"
-        class="btn"
-        onClick={onMarkDuplicate}
-        title="Group selected items for duplicate review"
-      >
-        Duplicate
-      </button>
+        <button
+          type="button"
+          class="btn"
+          onClick={onMarkDuplicate}
+          title="Group selected items for duplicate review"
+        >
+          Duplicate
+        </button>
 
-      <button
-        type="button"
-        class="btn btnDanger"
-        onClick={onDeleteSelected}
-        title="Bulk delete selected items permanently"
-      >
-        <IconTrash />
-        <span>Delete</span>
-      </button>
-
-      <button
-        type="button"
-        class="btn btnIcon"
-        onClick={onClear}
-        aria-label="Cancel selection"
-        title="Cancel selection (Esc)"
-      >
-        <IconClose />
-      </button>
+        <button
+          type="button"
+          class="btn btnDanger"
+          onClick={onDeleteSelected}
+          title="Bulk delete selected items permanently"
+        >
+          <IconTrash />
+          <span>Delete</span>
+        </button>
+      </div>
     </div>
   );
 }
