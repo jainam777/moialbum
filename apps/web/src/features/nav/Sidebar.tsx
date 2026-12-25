@@ -1,5 +1,7 @@
 import type { CollectionGroup, CollectionWithCount } from '../../core/collections.js';
-import { IconEdit, IconPlus } from '../../ui/Icons.js';
+import { IconClose, IconEdit, IconPlus } from '../../ui/Icons.js';
+import { Logo } from '../../ui/Logo.js';
+import { useScrollLock } from '../../ui/useScrollLock.js';
 
 interface SidebarProps {
   open: boolean;
@@ -49,6 +51,8 @@ export function Sidebar({
     activeCollectionId === null &&
     selectedPersonIds.length === 0;
 
+  useScrollLock(open);
+
   return (
     <>
       {open && <div class="sidebarBackdrop" onClick={onClose} />}
@@ -56,6 +60,18 @@ export function Sidebar({
         class={`sidebar ${open ? 'sidebarOpen' : ''}`}
         aria-label="Albums and categories"
       >
+        <div class="sidebarHeader">
+          <Logo size={24} />
+          <button
+            type="button"
+            class="btn btnIcon"
+            onClick={onClose}
+            aria-label="Close menu"
+            title="Close menu (Esc)"
+          >
+            <IconClose />
+          </button>
+        </div>
         <div class="sidebarSection">
           <button
             type="button"

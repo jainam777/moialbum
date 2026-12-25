@@ -43,6 +43,7 @@ export function MediaViewer({
   const [photoSrc, setPhotoSrc] = useState(thumbSrc);
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [swipeDx, setSwipeDx] = useState(0);
   const [infoOpen, setInfoOpen] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
 
@@ -56,10 +57,11 @@ export function MediaViewer({
   // Lock background page scroll while viewer is open (reference-counted)
   useScrollLock(true);
 
-  // Reset zoom/pan when changing item
+  // Reset zoom/pan/swipe when changing item
   useEffect(() => {
     setScale(1);
     setPan({ x: 0, y: 0 });
+    setSwipeDx(0);
   }, [item.id]);
 
   // Show thumbnail immediately, then swap to full view after img.decode()
@@ -150,10 +152,12 @@ export function MediaViewer({
       pinchStartDist.current = Math.hypot(dx, dy);
       pinchStartScale.current = scale;
       touchStartX.current = null;
+      setSwipeDx(0);
       return;
     }
     if (e.touches.length === 1 && scale === 1) {
       touchStartX.current = e.touches[0]?.clientX ?? null;
+      setSwipeDx(0);
     }
   };
 
@@ -168,15 +172,25 @@ export function MediaViewer({
       );
       setScale(next);
       if (next <= 1) setPan({ x: 0, y: 0 });
+      return;
+    }
+    if (e.touches.length === 1 && scale === 1 && touchStartX.current !== null) {
+      const dx = e.touches[0].clientX - touchStartX.current;
+      // Clamp visual swipe distance so it feels light and crisp
+      setSwipeDx(Math.max(-180, Math.min(180, dx)));
     }
   };
 
   const handleTouchEnd = (e: TouchEvent) => {
     pinchStartDist.current = null;
-    if (touchStartX.current === null || scale > 1) return;
+    if (touchStartX.current === null || scale > 1) {
+      setSwipeDx(0);
+      return;
+    }
     const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
     const dx = endX - touchStartX.current;
     touchStartX.current = null;
+    setSwipeDx(0);
     if (Math.abs(dx) < 50) return;
     if (dx > 0 && index > 0) onChangeIndex(index - 1);
     if (dx < 0 && index < items.length - 1) onChangeIndex(index + 1);
@@ -209,6 +223,9 @@ export function MediaViewer({
   const itemCols = collections.filter((c) => item.collections.includes(c.id));
   const peopleCols = collections.filter((c) => c.type === 'character');
 
+  const swipeRot = Math.max(-5, Math.min(5, swipeDx * 0.025));
+  const swipeOpacity = 1 - Math.min(0.35, Math.abs(swipeDx) / 420);
+
   return (
     <div class="viewer" role="dialog" aria-modal="true" aria-label="Media viewer">
       <header class="viewerBar">
@@ -228,6 +245,7 @@ export function MediaViewer({
                 onClick={() => adjustZoom(-0.5)}
                 disabled={scale <= 1}
                 aria-label="Zoom out"
+                title="Zoom out"
               >
                 −
               </button>
@@ -236,6 +254,7 @@ export function MediaViewer({
                 class="vBtn"
                 onClick={resetZoom}
                 aria-label="Reset zoom"
+                title="Reset zoom (100%)"
               >
                 {Math.round(scale * 100)}%
               </button>
@@ -245,63 +264,12 @@ export function MediaViewer({
                 onClick={() => adjustZoom(0.5)}
                 disabled={scale >= 4}
                 aria-label="Zoom in"
+                title="Zoom in"
               >
                 +
               </button>
             </div>
           )}
-
-          <button
-            type="button"
-            class="vBtn"
-            onClick={() => onOpenTagPeople(item)}
-            aria-label="Tag people"
-            title="Tag people in this image"
-          >
-            <IconTag />
-            <span class="hideSm">Tag</span>
-          </button>
-
-          <button
-            type="button"
-            class="vBtn"
-            onClick={handleShare}
-            aria-label="Share"
-            title="Share image link (Checkout MoiAlbum)"
-          >
-            <IconShare />
-            <span class="hideSm">{shareToast ?? 'Share'}</span>
-          </button>
-
-          <button
-            type="button"
-            class={`vBtn ${infoOpen ? 'vBtnActive' : ''}`}
-            onClick={() => setInfoOpen((v) => !v)}
-            aria-label="Details"
-            title="Toggle media details & tags"
-          >
-            <IconInfo />
-          </button>
-
-          <button
-            type="button"
-            class="vBtn vBtnDanger"
-            onClick={() => onDeleteItem(item)}
-            aria-label="Delete image"
-            title="Delete image permanently"
-          >
-            <IconTrash />
-          </button>
-
-          <a
-            class="vBtn vBtnAccent"
-            href={originalHref}
-            download={`moialbum-${item.id}${item.originalExt}`}
-            title="Download GPS-stripped original file"
-          >
-            <IconDownload />
-            <span class="hideSm">{formatBytes(item.originalBytes)}</span>
-          </a>
 
           <button
             type="button"
@@ -336,6 +304,14 @@ export function MediaViewer({
               playsInline
               poster={thumbSrc}
               src={viewSrc}
+              style={
+                swipeDx !== 0
+                  ? {
+                      transform: `translate3d(${swipeDx}px, 0, 0) rotate(${swipeRot}deg)`,
+                      opacity: swipeOpacity,
+                    }
+                  : undefined
+              }
             />
           ) : (
             <img
@@ -345,7 +321,15 @@ export function MediaViewer({
               draggable={false}
               onDblClick={() => (scale > 1 ? resetZoom() : setScale(2.5))}
               style={{
-                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale})`,
+                transform:
+                  scale > 1
+                    ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale})`
+                    : `translate3d(${swipeDx}px, 0, 0) rotate(${swipeRot}deg)`,
+                opacity: scale > 1 ? 1 : swipeOpacity,
+                transition:
+                  swipeDx !== 0 || dragStart.current
+                    ? 'none'
+                    : 'transform 0.18s ease-out, opacity 0.18s ease-out',
                 cursor: scale > 1 ? 'grab' : 'zoom-in',
               }}
             />
@@ -354,7 +338,7 @@ export function MediaViewer({
           {index > 0 && (
             <button
               type="button"
-              class="navBtn navPrev"
+              class="navBtn navPrev hideSmNav"
               onClick={() => onChangeIndex(index - 1)}
               aria-label="Previous"
             >
@@ -364,7 +348,7 @@ export function MediaViewer({
           {index < items.length - 1 && (
             <button
               type="button"
-              class="navBtn navNext"
+              class="navBtn navNext hideSmNav"
               onClick={() => onChangeIndex(index + 1)}
               aria-label="Next"
             >
@@ -425,6 +409,84 @@ export function MediaViewer({
           </aside>
         )}
       </div>
+
+      <footer class="viewerBottomBar">
+        <button
+          type="button"
+          class="vBtn"
+          disabled={index <= 0}
+          onClick={() => onChangeIndex(index - 1)}
+          aria-label="Previous"
+          title="Previous (←)"
+        >
+          ‹
+        </button>
+
+        <div class="viewerBottomCenter">
+          <button
+            type="button"
+            class="vBtn"
+            onClick={() => onOpenTagPeople(item)}
+            aria-label="Tag people"
+            title="Tag people in this image"
+          >
+            <IconTag />
+            <span class="hideSm">Tag</span>
+          </button>
+
+          <button
+            type="button"
+            class="vBtn"
+            onClick={handleShare}
+            aria-label="Share"
+            title="Share image link (Checkout MoiAlbum)"
+          >
+            <IconShare />
+            <span class="hideSm">{shareToast ?? 'Share'}</span>
+          </button>
+
+          <button
+            type="button"
+            class={`vBtn ${infoOpen ? 'vBtnActive' : ''}`}
+            onClick={() => setInfoOpen((v) => !v)}
+            aria-label="Details"
+            title="Toggle media details & tags"
+          >
+            <IconInfo />
+          </button>
+
+          <a
+            class="vBtn vBtnAccent"
+            href={originalHref}
+            download={`moialbum-${item.id}${item.originalExt}`}
+            title="Download GPS-stripped original file"
+          >
+            <IconDownload />
+            <span>{formatBytes(item.originalBytes)}</span>
+          </a>
+
+          <button
+            type="button"
+            class="vBtn vBtnDanger"
+            onClick={() => onDeleteItem(item)}
+            aria-label="Delete image"
+            title="Delete image permanently"
+          >
+            <IconTrash />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="vBtn"
+          disabled={index >= items.length - 1}
+          onClick={() => onChangeIndex(index + 1)}
+          aria-label="Next"
+          title="Next (→)"
+        >
+          ›
+        </button>
+      </footer>
     </div>
   );
 }

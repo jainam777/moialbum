@@ -365,30 +365,39 @@ select {
   min-width: 0;
 }
 
-/* Sidebar (mobile drawer -> desktop rail) */
+/* Sidebar (full-height mobile drawer -> desktop rail) */
 .sidebarBackdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
-  z-index: 34;
+  background: rgba(15, 23, 42, 0.5);
+  z-index: 49;
 }
 
 .sidebar {
   position: fixed;
-  top: 58px;
+  top: 0;
   left: 0;
   bottom: 0;
-  width: 248px;
+  width: 264px;
   background: var(--surface);
   border-right: 1px solid var(--border);
   padding: 12px 10px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   transform: translateX(-100%);
   transition: transform 0.2s ease;
-  z-index: 35;
+  z-index: 50;
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.sidebarHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 10px;
+  border-bottom: 1px solid var(--border);
 }
 
 .sidebarOpen {
@@ -640,6 +649,7 @@ select {
 .viewerCounter {
   font-weight: 600;
   font-size: 0.85rem;
+  white-space: nowrap;
 }
 
 .viewerDate {
@@ -715,8 +725,30 @@ select {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 12px 12px 64px;
+  padding: 10px;
   touch-action: none;
+}
+
+.viewerBottomBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 12, 18, 0.92);
+}
+
+.viewerBottomCenter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.hideSmNav {
+  display: none;
 }
 
 .viewerMedia {
@@ -1257,6 +1289,10 @@ select {
     display: inline;
   }
 
+  .hideSmNav {
+    display: grid;
+  }
+
   .viewerStage {
     padding: 16px;
   }
@@ -1270,7 +1306,8 @@ select {
 
 @media (min-width: 1024px) {
   .menuToggle,
-  .sidebarBackdrop {
+  .sidebarBackdrop,
+  .sidebarHeader {
     display: none;
   }
 
@@ -1278,7 +1315,9 @@ select {
     position: sticky;
     top: 58px;
     height: calc(100dvh - 58px);
+    width: 248px;
     transform: none;
     flex-shrink: 0;
+    z-index: 20;
   }
 }
