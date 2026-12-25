@@ -1283,6 +1283,24 @@ select {
   color: var(--danger);
 }
 
+.updateBanner {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.85rem;
+  max-width: calc(100vw - 24px);
+}
+
 /* Tablet & Desktop (min-width mobile-first) */
 @media (min-width: 640px) {
   .hideSm {

@@ -64,6 +64,7 @@ export function App() {
   const [toast, setToast] = useState<{ msg: string; isError: boolean } | null>(
     null
   );
+  const [updateSeconds, setUpdateSeconds] = useState<number | null>(null);
 
   const [activeType, setActiveType] = useState<string | null>(null);
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
@@ -132,6 +133,77 @@ export function App() {
     selectedIds.length,
     sidebarOpen,
   ]);
+
+  useEffect(() => {
+    if (!import.meta.env.PROD) return;
+    let cancelled = false;
+
+    const triggerUpdateBanner = (nextVer?: string) => {
+      const guardKey = 'moialbum-reloaded-ver';
+      if (nextVer && sessionStorage.getItem(guardKey) === nextVer) return;
+      if (nextVer) sessionStorage.setItem(guardKey, nextVer);
+      if (!cancelled) {
+        setUpdateSeconds((prev) => (prev === null ? 5 : prev));
+      }
+    };
+
+    const checkRelease = async () => {
+      try {
+        const res = await fetch(`./release.json?t=${Date.now()}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { version?: string };
+        if (data.version && data.version !== __APP_VERSION__) {
+          triggerUpdateBanner(data.version);
+        }
+      } catch {}
+    };
+
+    checkRelease();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') checkRelease();
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    const onCtrlChange = () => triggerUpdateBanner();
+    navigator.serviceWorker?.addEventListener('controllerchange', onCtrlChange);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVis);
+      navigator.serviceWorker?.removeEventListener(
+        'controllerchange',
+        onCtrlChange
+      );
+    };
+  }, []);
+
+  useEffect(() => {
+    if (updateSeconds === null) return;
+    if (updateSeconds <= 0) {
+      const doReload = async () => {
+        if (typeof caches !== 'undefined') {
+          const keys = await caches.keys();
+          await Promise.all(
+            keys
+              .filter((k) => k.startsWith('moialbum-shell-'))
+              .map((k) => caches.delete(k))
+          );
+        }
+        const reg = await navigator.serviceWorker?.getRegistration?.();
+        await reg?.update().catch(() => {});
+        window.location.reload();
+      };
+      doReload();
+      return;
+    }
+    const timer = window.setTimeout(
+      () => setUpdateSeconds((s) => (s !== null ? s - 1 : null)),
+      1000
+    );
+    return () => clearTimeout(timer);
+  }, [updateSeconds]);
 
   useEffect(() => {
     getSession()
@@ -834,6 +906,21 @@ export function App() {
             aria-label="Dismiss"
           >
             ✕
+          </button>
+        </div>
+      )}
+
+      {updateSeconds !== null && (
+        <div class="updateBanner" role="status" aria-live="polite">
+          <span>
+            Page refreshing in {updateSeconds}s to roll out new features for you…
+          </span>
+          <button
+            type="button"
+            class="miniBtn miniBtnPrimary"
+            onClick={() => setUpdateSeconds(0)}
+          >
+            Refresh now
           </button>
         </div>
       )}
