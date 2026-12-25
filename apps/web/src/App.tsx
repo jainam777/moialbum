@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { Catalog, MediaKind } from '@moialbum/schema';
+import type { Catalog, CatalogEdits, MediaKind } from '@moialbum/schema';
 import { getSession, logout, type AuthSession } from './adapters/authClient.js';
+import { fetchCatalogEdits, saveCatalogEdits } from './adapters/editsClient.js';
 import { clearOfflineData } from './adapters/idbCache.js';
 import {
   bootCatalog,
@@ -8,12 +9,24 @@ import {
 } from './adapters/offlineCatalogRepo.js';
 import {
   filterMediaItems,
+  getPeopleInCollection,
   groupCollectionsByType,
   type GridDensity,
   type SortOrder,
 } from './core/collections.js';
+import { findDuplicateGroups, type DuplicateGroup } from './core/duplicates.js';
+import {
+  applyCatalogEdits,
+  copyItemsToCollection,
+  EMPTY_EDITS,
+  moveItemsToCollection,
+  slugifyId,
+  toggleItemTag,
+} from './core/edits.js';
 import { AuthGate } from './features/auth/AuthGate.js';
+import { BatchBar } from './features/collections/BatchBar.js';
 import { FilterBar } from './features/collections/FilterBar.js';
+import { DuplicatesModal } from './features/duplicates/DuplicatesModal.js';
 import { JustifiedGrid } from './features/grid/JustifiedGrid.js';
 import { Navbar } from './features/nav/Navbar.js';
 import { Sidebar } from './features/nav/Sidebar.js';
@@ -29,16 +42,25 @@ function getInitialTheme(): 'light' | 'dark' {
 
 export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [baseCatalog, setBaseCatalog] = useState<Catalog | null>(null);
+  const [edits, setEdits] = useState<CatalogEdits>(EMPTY_EDITS);
+
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [dupsOpen, setDupsOpen] = useState(false);
+  const [savingEdits, setSavingEdits] = useState(false);
 
   const [activeType, setActiveType] = useState<string | null>(null);
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
+  const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>([]);
+  const [personMatch, setPersonMatch] = useState<'any' | 'all'>('any');
   const [kindFilter, setKindFilter] = useState<MediaKind | 'all'>('all');
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const [density, setDensity] = useState<GridDensity>('comfortable');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [storageUsed, setStorageUsed] = useState<number | null>(null);
@@ -59,7 +81,7 @@ export function App() {
 
   useEffect(() => {
     if (!session?.authenticated) {
-      setCatalog(null);
+      setBaseCatalog(null);
       return;
     }
 
@@ -75,11 +97,12 @@ export function App() {
         .catch(() => {});
     };
 
+    fetchCatalogEdits().then(setEdits).catch(() => {});
+
     bootCatalog((_version, nextCatalog, updated) => {
-      setCatalog(nextCatalog);
+      setBaseCatalog(nextCatalog);
       refreshEstimate();
 
-      // Open deep-linked ?photo=<id> automatically once authenticated
       const photoParam = new URLSearchParams(window.location.search).get('photo');
       if (photoParam) {
         const idx = nextCatalog.items.findIndex((i) => i.id === photoParam);
@@ -104,9 +127,30 @@ export function App() {
     return () => ac.abort();
   }, [session?.authenticated]);
 
+  const catalog = useMemo(
+    () => (baseCatalog ? applyCatalogEdits(baseCatalog, edits) : null),
+    [baseCatalog, edits]
+  );
+
   const groups = useMemo(
-    () => (catalog ? groupCollectionsByType(catalog) : []),
-    [catalog]
+    () =>
+      catalog
+        ? groupCollectionsByType(catalog, edits.customCategories)
+        : [],
+    [catalog, edits.customCategories]
+  );
+
+  const peopleInActiveAlbum = useMemo(
+    () =>
+      catalog && activeCollectionId
+        ? getPeopleInCollection(catalog, activeCollectionId)
+        : [],
+    [catalog, activeCollectionId]
+  );
+
+  const duplicateGroups = useMemo(
+    () => (catalog ? findDuplicateGroups(catalog.items, edits) : []),
+    [catalog, edits]
   );
 
   const visibleItems = useMemo(() => {
@@ -117,22 +161,139 @@ export function App() {
       kind: kindFilter,
       sortOrder,
       searchQuery,
+      personIds: selectedPersonIds,
+      personMatch,
     });
-  }, [catalog, activeCollectionId, activeType, kindFilter, sortOrder, searchQuery]);
+  }, [
+    catalog,
+    activeCollectionId,
+    activeType,
+    kindFilter,
+    sortOrder,
+    searchQuery,
+    selectedPersonIds,
+    personMatch,
+  ]);
 
   const viewTitle = useMemo(() => {
     if (!catalog) return 'All Memories';
-    if (activeCollectionId) {
-      return (
-        catalog.collections.find((c) => c.id === activeCollectionId)?.title ??
+    const base = activeCollectionId
+      ? catalog.collections.find((c) => c.id === activeCollectionId)?.title ??
         'Album'
-      );
+      : activeType
+        ? groups.find((g) => g.type === activeType)?.label ?? activeType
+        : 'All Memories';
+
+    if (selectedPersonIds.length > 0) {
+      const names = selectedPersonIds
+        .map((id) => catalog.collections.find((c) => c.id === id)?.title ?? id)
+        .join(', ');
+      return activeCollectionId ? `${base} · ${names}` : names;
     }
-    if (activeType) {
-      return groups.find((g) => g.type === activeType)?.label ?? activeType;
+    return base;
+  }, [catalog, activeCollectionId, activeType, groups, selectedPersonIds]);
+
+  const persistEdits = async (
+    nextEdits: CatalogEdits,
+    deleteMediaIds: string[] = []
+  ) => {
+    setEdits(nextEdits);
+    setSavingEdits(true);
+    try {
+      const saved = await saveCatalogEdits(nextEdits, deleteMediaIds);
+      setEdits(saved);
+    } finally {
+      setSavingEdits(false);
     }
-    return 'All Memories';
-  }, [catalog, activeCollectionId, activeType, groups]);
+  };
+
+  const handleCreateCategory = (label: string) => {
+    const type = slugifyId(label);
+    if (edits.customCategories.some((c) => c.type === type)) return;
+    persistEdits({
+      ...edits,
+      customCategories: [...edits.customCategories, { type, label }],
+    });
+  };
+
+  const handleCreateCollection = (
+    type: string,
+    title: string,
+    parentId?: string
+  ) => {
+    const id = slugifyId(`${type}-${title}`);
+    if (catalog?.collections.some((c) => c.id === id)) return;
+    persistEdits({
+      ...edits,
+      customCollections: [
+        ...edits.customCollections,
+        { id, type, title, coverId: '', ...(parentId ? { parentId } : {}) },
+      ],
+    });
+  };
+
+  const handleCopyTo = (targetColId: string) => {
+    if (!catalog) return;
+    const next = copyItemsToCollection(catalog, edits, selectedIds, targetColId);
+    persistEdits(next);
+    setSelectedIds([]);
+    setSelectMode(false);
+  };
+
+  const handleMoveTo = (targetColId: string) => {
+    if (!catalog) return;
+    const next = moveItemsToCollection(
+      catalog,
+      edits,
+      selectedIds,
+      activeCollectionId,
+      targetColId
+    );
+    persistEdits(next);
+    setSelectedIds([]);
+    setSelectMode(false);
+  };
+
+  const handleMarkDuplicate = () => {
+    if (selectedIds.length < 2) return;
+    persistEdits({
+      ...edits,
+      manualDuplicateGroups: [...edits.manualDuplicateGroups, selectedIds],
+    });
+    setSelectedIds([]);
+    setSelectMode(false);
+    setDupsOpen(true);
+  };
+
+  const handleKeepAllDups = (group: DuplicateGroup) => {
+    persistEdits({
+      ...edits,
+      ignoredDuplicateGroups: [...edits.ignoredDuplicateGroups, group.key],
+    });
+  };
+
+  const handleKeepOneDup = (group: DuplicateGroup) => {
+    const [, ...toDelete] = group.items;
+    const delIds = toDelete.map((i) => i.id);
+    persistEdits(
+      {
+        ...edits,
+        deletedIds: Array.from(new Set([...edits.deletedIds, ...delIds])),
+      },
+      delIds
+    );
+  };
+
+  const handleDeleteAllDups = (group: DuplicateGroup) => {
+    const delIds = group.items.map((i) => i.id);
+    persistEdits(
+      {
+        ...edits,
+        deletedIds: Array.from(new Set([...edits.deletedIds, ...delIds])),
+      },
+      delIds
+    );
+  };
 
   const handleClearOffline = async () => {
     await clearOfflineData();
@@ -188,21 +349,42 @@ export function App() {
             groups={groups}
             activeType={activeType}
             activeCollectionId={activeCollectionId}
+            peopleInActiveAlbum={peopleInActiveAlbum}
+            selectedPersonIds={selectedPersonIds}
+            personMatch={personMatch}
+            duplicateCount={duplicateGroups.length}
             onSelectAll={() => {
               setActiveType(null);
               setActiveCollectionId(null);
+              setSelectedPersonIds([]);
               setViewerIndex(null);
             }}
             onSelectType={(t) => {
               setActiveType(t);
               setActiveCollectionId(null);
+              setSelectedPersonIds([]);
               setViewerIndex(null);
             }}
             onSelectCollection={(t, id) => {
               setActiveType(t);
               setActiveCollectionId(id);
+              setSelectedPersonIds([]);
               setViewerIndex(null);
             }}
+            onTogglePerson={(pid) => {
+              setSelectedPersonIds((prev) =>
+                prev.includes(pid)
+                  ? prev.filter((x) => x !== pid)
+                  : [...prev, pid]
+              );
+              setViewerIndex(null);
+            }}
+            onTogglePersonMatch={() =>
+              setPersonMatch((m) => (m === 'any' ? 'all' : 'any'))
+            }
+            onCreateCategory={handleCreateCategory}
+            onCreateCollection={handleCreateCollection}
+            onOpenDuplicates={() => setDupsOpen(true)}
           />
         )}
 
@@ -214,6 +396,11 @@ export function App() {
               kindFilter={kindFilter}
               sortOrder={sortOrder}
               density={density}
+              selectMode={selectMode}
+              onToggleSelectMode={() => {
+                setSelectMode((v) => !v);
+                setSelectedIds([]);
+              }}
               onSelectKind={(k) => {
                 setKindFilter(k);
                 setViewerIndex(null);
@@ -232,11 +419,45 @@ export function App() {
             <JustifiedGrid
               items={visibleItems}
               density={density}
+              selectMode={selectMode}
+              selectedIds={selectedIds}
+              onToggleSelect={(id) =>
+                setSelectedIds((prev) =>
+                  prev.includes(id)
+                    ? prev.filter((x) => x !== id)
+                    : [...prev, id]
+                )
+              }
               onSelect={setViewerIndex}
             />
           )}
         </main>
       </div>
+
+      {catalog && (
+        <BatchBar
+          selectedCount={selectedIds.length}
+          collections={catalog.collections}
+          onCopyTo={handleCopyTo}
+          onMoveTo={handleMoveTo}
+          onMarkDuplicate={handleMarkDuplicate}
+          onClear={() => {
+            setSelectedIds([]);
+            setSelectMode(false);
+          }}
+        />
+      )}
+
+      {dupsOpen && (
+        <DuplicatesModal
+          groups={duplicateGroups}
+          busy={savingEdits}
+          onKeepAll={handleKeepAllDups}
+          onKeepOne={handleKeepOneDup}
+          onDeleteAll={handleDeleteAllDups}
+          onClose={() => setDupsOpen(false)}
+        />
+      )}
 
       {catalog && viewerIndex !== null && visibleItems[viewerIndex] && (
         <MediaViewer
@@ -244,6 +465,9 @@ export function App() {
           collections={catalog.collections}
           index={viewerIndex}
           onChangeIndex={setViewerIndex}
+          onToggleTag={(itemId, colId, add) =>
+            persistEdits(toggleItemTag(catalog, edits, [itemId], colId, add))
+          }
           onClose={() => setViewerIndex(null)}
         />
       )}

@@ -7,6 +7,7 @@ interface MediaViewerProps {
   collections: Collection[];
   index: number;
   onChangeIndex: (next: number) => void;
+  onToggleTag: (itemId: string, colId: string, add: boolean) => void;
   onClose: () => void;
 }
 
@@ -15,6 +16,7 @@ export function MediaViewer({
   collections,
   index,
   onChangeIndex,
+  onToggleTag,
   onClose,
 }: MediaViewerProps) {
   const item = items[index];
@@ -198,6 +200,7 @@ export function MediaViewer({
   };
 
   const itemCols = collections.filter((c) => item.collections.includes(c.id));
+  const peopleCols = collections.filter((c) => c.type === 'character');
 
   return (
     <div class="viewer" role="dialog" aria-modal="true" aria-label="Media viewer">
@@ -366,6 +369,28 @@ export function MediaViewer({
                   : 'Uncategorized'}
               </dd>
             </dl>
+
+            {peopleCols.length > 0 && (
+              <div class="tagSection">
+                <h4>Tag People</h4>
+                <div class="tagChips">
+                  {peopleCols.map((p) => {
+                    const tagged = item.collections.includes(p.id);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        class={`tagChip ${tagged ? 'tagChipActive' : ''}`}
+                        onClick={() => onToggleTag(item.id, p.id, !tagged)}
+                      >
+                        {tagged ? '✓ ' : '+ '}
+                        {p.title}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </aside>
         )}
       </div>

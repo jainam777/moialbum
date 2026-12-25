@@ -1,4 +1,10 @@
-import type { Catalog, Collection, MediaItem, MediaKind } from '@moialbum/schema';
+import type {
+  Catalog,
+  Collection,
+  CustomCategory,
+  MediaItem,
+  MediaKind,
+} from '@moialbum/schema';
 import type { CollectionPlugin } from './ports.js';
 
 export const DEFAULT_COLLECTION_PLUGINS: CollectionPlugin[] = [
@@ -41,6 +47,7 @@ export interface CollectionGroup {
 
 export function groupCollectionsByType(
   catalog: Catalog,
+  customCategories: CustomCategory[] = [],
   plugins: CollectionPlugin[] = DEFAULT_COLLECTION_PLUGINS
 ): CollectionGroup[] {
   const counts = new Map<string, number>();
@@ -57,17 +64,29 @@ export function groupCollectionsByType(
     byType.set(col.type, list);
   }
 
+  const customLabelMap = new Map(customCategories.map((c) => [c.type, c.label]));
   const groups: CollectionGroup[] = [];
   const seenTypes = new Set<string>();
 
   for (const plugin of plugins) {
     seenTypes.add(plugin.type);
-    const list = byType.get(plugin.type);
-    if (!list || list.length === 0) continue;
+    const list = byType.get(plugin.type) ?? [];
+    if (list.length === 0 && plugin.type !== 'character') continue;
     groups.push({
       type: plugin.type,
       label: plugin.label,
       collections: [...list].sort(plugin.sort),
+    });
+  }
+
+  for (const cat of customCategories) {
+    if (seenTypes.has(cat.type)) continue;
+    seenTypes.add(cat.type);
+    const list = byType.get(cat.type) ?? [];
+    groups.push({
+      type: cat.type,
+      label: cat.label,
+      collections: [...list].sort((a, b) => a.title.localeCompare(b.title)),
     });
   }
 
@@ -76,12 +95,39 @@ export function groupCollectionsByType(
     if (seenTypes.has(type) || list.length === 0) continue;
     groups.push({
       type,
-      label: type.charAt(0).toUpperCase() + type.slice(1),
+      label: customLabelMap.get(type) ?? type.charAt(0).toUpperCase() + type.slice(1),
       collections: [...list].sort((a, b) => a.title.localeCompare(b.title)),
     });
   }
 
   return groups;
+}
+
+/**
+ * Returns all Person ("character") collections that appear inside a given album/collection.
+ * Powers the "Vacation -> Album by Person" sub-menu.
+ */
+export function getPeopleInCollection(
+  catalog: Catalog,
+  collectionId: string
+): CollectionWithCount[] {
+  const peopleCols = catalog.collections.filter((c) => c.type === 'character');
+  if (peopleCols.length === 0) return [];
+
+  const counts = new Map<string, number>();
+  for (const item of catalog.items) {
+    if (!item.collections.includes(collectionId)) continue;
+    for (const p of peopleCols) {
+      if (item.collections.includes(p.id)) {
+        counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
+      }
+    }
+  }
+
+  return peopleCols
+    .filter((p) => (counts.get(p.id) ?? 0) > 0)
+    .map((p) => ({ ...p, count: counts.get(p.id) ?? 0 }))
+    .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 export type SortOrder = 'newest' | 'oldest';
@@ -93,6 +139,8 @@ export interface MediaFilter {
   kind: MediaKind | 'all';
   sortOrder?: SortOrder;
   searchQuery?: string;
+  personIds?: string[];
+  personMatch?: 'any' | 'all';
 }
 
 export function filterMediaItems(
@@ -130,6 +178,13 @@ export function filterMediaItems(
       !item.collections.some((id) => typeCollectionIds!.has(id))
     ) {
       return false;
+    }
+    if (filter.personIds && filter.personIds.length > 0) {
+      const matchAll = filter.personMatch === 'all';
+      const ok = matchAll
+        ? filter.personIds.every((pid) => item.collections.includes(pid))
+        : filter.personIds.some((pid) => item.collections.includes(pid));
+      if (!ok) return false;
     }
     if (query) {
       const yearStr = String(new Date(item.takenAt).getFullYear());

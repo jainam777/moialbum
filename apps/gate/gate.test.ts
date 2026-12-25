@@ -10,6 +10,7 @@ describe('PHP 8.x Auth Gate & .htaccess invariants', () => {
     'lib/session.php',
     'api/auth.php',
     'api/media.php',
+    'api/catalog.php',
   ];
 
   it.each(phpFiles)('%s has strict_types and balanced braces', async (rel) => {

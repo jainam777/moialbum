@@ -7,6 +7,8 @@ interface FilterBarProps {
   kindFilter: MediaKind | 'all';
   sortOrder: SortOrder;
   density: GridDensity;
+  selectMode: boolean;
+  onToggleSelectMode: () => void;
   onSelectKind: (k: MediaKind | 'all') => void;
   onSelectSort: (s: SortOrder) => void;
   onSelectDensity: (d: GridDensity) => void;
@@ -18,6 +20,8 @@ export function FilterBar({
   kindFilter,
   sortOrder,
   density,
+  selectMode,
+  onToggleSelectMode,
   onSelectKind,
   onSelectSort,
   onSelectDensity,
@@ -30,6 +34,14 @@ export function FilterBar({
       </div>
 
       <div class="filterControls">
+        <button
+          type="button"
+          class={`btn ${selectMode ? 'btnPrimary' : ''}`}
+          onClick={onToggleSelectMode}
+        >
+          {selectMode ? 'Done' : 'Select'}
+        </button>
+
         <div class="segGroup" role="group" aria-label="Media type">
           {(['all', 'photo', 'video'] as const).map((k) => (
             <button

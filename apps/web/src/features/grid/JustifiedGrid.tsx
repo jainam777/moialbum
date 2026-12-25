@@ -8,6 +8,9 @@ import { formatDuration } from '../../core/format.js';
 interface JustifiedGridProps {
   items: MediaItem[];
   density?: GridDensity;
+  selectMode?: boolean;
+  selectedIds?: string[];
+  onToggleSelect?: (id: string) => void;
   onSelect: (index: number) => void;
 }
 
@@ -31,6 +34,9 @@ function getTargetHeight(width: number, density: GridDensity): number {
 export function JustifiedGrid({
   items,
   density = 'comfortable',
+  selectMode = false,
+  selectedIds = [],
+  onToggleSelect,
   onSelect,
 }: JustifiedGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -101,12 +107,17 @@ export function JustifiedGrid({
         {visibleRows.flatMap((row) =>
           row.tiles.map((tile) => {
             const placeholder = getPlaceholderUrl(tile.item);
+            const isSelected = selectMode && selectedIds.includes(tile.item.id);
             return (
               <button
                 key={tile.item.id}
                 type="button"
-                class="tile"
-                onClick={() => onSelect(tile.index)}
+                class={`tile ${isSelected ? 'tileSelected' : ''}`}
+                onClick={() =>
+                  selectMode && onToggleSelect
+                    ? onToggleSelect(tile.item.id)
+                    : onSelect(tile.index)
+                }
                 style={{
                   left: `${tile.x}px`,
                   top: `${tile.y}px`,
@@ -126,6 +137,11 @@ export function JustifiedGrid({
                   loading="lazy"
                   alt=""
                 />
+                {selectMode && (
+                  <span class={`selectCheck ${isSelected ? 'selectCheckOn' : ''}`}>
+                    {isSelected ? '✓' : ''}
+                  </span>
+                )}
                 {tile.item.kind === 'video' && (
                   <span class="videoBadge">
                     ▶ {formatDuration(tile.item.duration ?? 0)}

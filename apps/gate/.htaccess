@@ -9,8 +9,9 @@ AddType application/x-msgpack .msgpack
   RewriteRule ^\.env - [F,L]
   RewriteRule ^(\.auth_state|lib)/ - [F,L]
 
-  # Route auth API endpoints
+  # Route auth & catalog API endpoints
   RewriteRule ^api/auth/(session|request-otp|verify|logout)$ api/auth.php?action=$1 [QSA,L]
+  RewriteRule ^api/catalog/edits$ api/catalog.php [QSA,L]
 
   # Force ALL data/ and media/ requests through the PHP auth & range proxy
   RewriteRule ^(data/.+|media/.+)$ api/media.php?path=$1 [QSA,L]

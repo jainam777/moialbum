@@ -39,6 +39,26 @@ export interface Collection {
   title: string;
   /** MediaItem.id used as the collection cover. */
   coverId: string;
+  /** Optional parent collection ID for subcategories. */
+  parentId?: string;
+}
+
+export interface CustomCategory {
+  type: string;
+  label: string;
+}
+
+export interface CatalogEdits {
+  customCategories: CustomCategory[];
+  customCollections: Collection[];
+  /** Per-item collection ID overrides (used for tagging, copy, and move). */
+  itemTags: Record<string, string[]>;
+  /** Item IDs deleted via duplicate cleanup. */
+  deletedIds: string[];
+  /** Duplicate group keys the user chose to "Keep all". */
+  ignoredDuplicateGroups: string[];
+  /** Manually grouped duplicate item IDs. */
+  manualDuplicateGroups: string[][];
 }
 
 export interface Catalog {
