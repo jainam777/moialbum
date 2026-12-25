@@ -1,7 +1,6 @@
-const SHELL_CACHE = 'moialbum-shell-v1';
+const SHELL_CACHE = 'moialbum-shell-__APP_VERSION__';
 const MEDIA_CACHE = 'moialbum-media-v1';
 const DATA_CACHE = 'moialbum-data-v1';
-
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 
 self.addEventListener('install', (event) => {
@@ -14,7 +13,20 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter(
+              (k) => k.startsWith('moialbum-shell-') && k !== SHELL_CACHE
+            )
+            .map((k) => caches.delete(k))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('message', (event) => {
@@ -64,8 +76,9 @@ self.addEventListener('fetch', (event) => {
     ? url.pathname.slice(SCOPE_PATH.length)
     : url.pathname;
 
-  // Never cache auth endpoints, originals, or HTTP Range requests (video streaming)
+  // Never cache auth endpoints, release manifest, originals, or Range requests
   if (
+    relPath === '/release.json' ||
     relPath.startsWith('/api/') ||
     relPath.startsWith('/media/original/') ||
     req.headers.has('range')
@@ -89,12 +102,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell & /assets/
-  if (
-    relPath === '/' ||
-    relPath === '/index.html' ||
-    relPath.startsWith('/assets/')
-  ) {
+  // Network-first for HTML entry so new deploys appear immediately
+  if (relPath === '/' || relPath === '/index.html') {
+    event.respondWith(networkFirst(req, SHELL_CACHE));
+    return;
+  }
+
+  // Cache-first for content-hashed Vite /assets/
+  if (relPath.startsWith('/assets/')) {
     event.respondWith(cacheFirst(req, SHELL_CACHE));
   }
 });
@@ -114,7 +129,7 @@ async function cacheFirst(req, cacheName) {
 async function networkFirst(req, cacheName) {
   const cache = await caches.open(cacheName);
   try {
-    const res = await fetch(req);
+    const res = await fetch(req, { cache: 'no-store' });
     if (res.status === 200) {
       cache.put(req, res.clone());
     }

@@ -125,7 +125,7 @@ describe('buildAlbum incremental pipeline (photo + video)', () => {
       'aac',
       path.join(inputDir, 'clip.mp4'),
     ]);
-  });
+  }, 30000);
 
   afterAll(async () => {
     if (tmpRoot) {
