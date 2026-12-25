@@ -26,6 +26,12 @@ self.addEventListener('activate', (event) => {
         )
       )
       .then(() => self.clients.claim())
+      .then(() => self.clients.matchAll({ type: 'window' }))
+      .then((clients) => {
+        for (const client of clients) {
+          client.postMessage({ type: 'SW_UPDATED' });
+        }
+      })
   );
 });
 

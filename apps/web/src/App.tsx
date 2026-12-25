@@ -160,24 +160,38 @@ export function App() {
       } catch {}
     };
 
-    checkRelease();
+    let burstTimers: number[] = [];
+    const runBurstCheck = () => {
+      for (const id of burstTimers) window.clearTimeout(id);
+      burstTimers = [0, 10_000, 20_000].map((delay) =>
+        window.setTimeout(checkRelease, delay)
+      );
+    };
+
+    runBurstCheck();
     const poll = window.setInterval(checkRelease, 60_000);
     const onVis = () => {
-      if (document.visibilityState === 'visible') checkRelease();
+      if (document.visibilityState === 'visible') runBurstCheck();
     };
     document.addEventListener('visibilitychange', onVis);
 
     const onCtrlChange = () => triggerUpdateBanner();
+    const onSwMsg = (e: MessageEvent) => {
+      if (e.data?.type === 'SW_UPDATED') triggerUpdateBanner();
+    };
     navigator.serviceWorker?.addEventListener('controllerchange', onCtrlChange);
+    navigator.serviceWorker?.addEventListener('message', onSwMsg);
 
     return () => {
       cancelled = true;
+      for (const id of burstTimers) window.clearTimeout(id);
       window.clearInterval(poll);
       document.removeEventListener('visibilitychange', onVis);
       navigator.serviceWorker?.removeEventListener(
         'controllerchange',
         onCtrlChange
       );
+      navigator.serviceWorker?.removeEventListener('message', onSwMsg);
     };
   }, []);
 
