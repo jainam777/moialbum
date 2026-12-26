@@ -160,18 +160,9 @@ export function App() {
       } catch {}
     };
 
-    let burstTimers: number[] = [];
-    const runBurstCheck = () => {
-      for (const id of burstTimers) window.clearTimeout(id);
-      burstTimers = [0, 10_000, 20_000].map((delay) =>
-        window.setTimeout(checkRelease, delay)
-      );
-    };
-
-    runBurstCheck();
-    const poll = window.setInterval(checkRelease, 60_000);
+    checkRelease();
     const onVis = () => {
-      if (document.visibilityState === 'visible') runBurstCheck();
+      if (document.visibilityState === 'visible') checkRelease();
     };
     document.addEventListener('visibilitychange', onVis);
 
@@ -184,8 +175,6 @@ export function App() {
 
     return () => {
       cancelled = true;
-      for (const id of burstTimers) window.clearTimeout(id);
-      window.clearInterval(poll);
       document.removeEventListener('visibilitychange', onVis);
       navigator.serviceWorker?.removeEventListener(
         'controllerchange',
