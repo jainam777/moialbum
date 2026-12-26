@@ -62,29 +62,31 @@ export function MediaViewer({
   // Lock background page scroll while viewer is open (reference-counted)
   useScrollLock(true);
 
-  // Guest mode screenshot / focus-loss deterrence shield
+  // Guest mode screenshot / focus-loss / multi-finger gesture deterrence shield
   useEffect(() => {
     if (!guestMode) return;
     const hide = () => setShielded(true);
     const show = () => {
       if (document.visibilityState === 'visible') setShielded(false);
     };
+    const onVis = () => {
+      if (document.visibilityState !== 'visible') hide();
+      else show();
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'PrintScreen') {
         setShielded(true);
-        setTimeout(() => setShielded(false), 1500);
+        setTimeout(() => setShielded(false), 2000);
       }
     };
     window.addEventListener('blur', hide);
     window.addEventListener('focus', show);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState !== 'visible') hide();
-      else show();
-    });
+    document.addEventListener('visibilitychange', onVis);
     window.addEventListener('keyup', onKey);
     return () => {
       window.removeEventListener('blur', hide);
       window.removeEventListener('focus', show);
+      document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('keyup', onKey);
     };
   }, [guestMode]);
@@ -178,6 +180,11 @@ export function MediaViewer({
   };
 
   const handleTouchStart = (e: TouchEvent) => {
+    if (guestMode && e.touches.length >= 3) {
+      setShielded(true);
+      setTimeout(() => setShielded(false), 2000);
+      return;
+    }
     if (e.touches.length === 2 && item.kind === 'photo') {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
@@ -398,6 +405,8 @@ export function MediaViewer({
 
           {guestMode && watermarkText && (
             <div class="watermarkOverlay" aria-hidden="true">
+              <span>{watermarkText}</span>
+              <span>{watermarkText}</span>
               <span>{watermarkText}</span>
               <span>{watermarkText}</span>
               <span>{watermarkText}</span>

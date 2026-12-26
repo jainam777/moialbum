@@ -1323,7 +1323,18 @@ select {
 }
 
 .viewerShielded .viewerMedia {
-  filter: blur(28px) brightness(0.15);
+  filter: blur(36px) brightness(0);
+  opacity: 0;
+}
+
+.guestExpiryBar {
+  padding: 6px 16px;
+  font-size: 0.78rem;
+  text-align: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
 }
 
 .watermarkOverlay {
