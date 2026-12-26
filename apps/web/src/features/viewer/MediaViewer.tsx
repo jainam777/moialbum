@@ -51,8 +51,15 @@ export function MediaViewer({
   const [infoOpen, setInfoOpen] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
   const [shielded, setShielded] = useState(false);
+  const [interacting, setInteracting] = useState(false);
 
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const mediaRef = useRef<HTMLImageElement | null>(null);
   const touchStartX = useRef<number | null>(null);
+  const touchPanStart = useRef<{ x: number; y: number; px: number; py: number } | null>(
+    null
+  );
+  const lastTapTime = useRef<number>(0);
   const pinchStartDist = useRef<number | null>(null);
   const pinchStartScale = useRef<number>(1);
   const dragStart = useRef<{ x: number; y: number; px: number; py: number } | null>(
@@ -143,10 +150,29 @@ export function MediaViewer({
     return () => window.removeEventListener('keydown', onKey);
   }, [index, items.length, onChangeIndex, onClose]);
 
+  const clampPan = (p: { x: number; y: number }, s: number) => {
+    if (s <= 1) return { x: 0, y: 0 };
+    const vp = viewportRef.current;
+    const media = mediaRef.current;
+    if (!vp || !media) return p;
+    const maxX = Math.max(0, (media.offsetWidth * s - vp.clientWidth) / 2);
+    const maxY = Math.max(0, (media.offsetHeight * s - vp.clientHeight) / 2);
+    return {
+      x: Math.max(-maxX, Math.min(maxX, p.x)),
+      y: Math.max(-maxY, Math.min(maxY, p.y)),
+    };
+  };
+
+  const applyScale = (nextScale: number) => {
+    const clamped = Math.min(4, Math.max(1, nextScale));
+    setScale(clamped);
+    setPan((prev) => clampPan(prev, clamped));
+  };
+
   const adjustZoom = (delta: number) => {
     setScale((prev) => {
       const next = Math.min(4, Math.max(1, Math.round((prev + delta) * 4) / 4));
-      if (next === 1) setPan({ x: 0, y: 0 });
+      setPan((p) => clampPan(p, next));
       return next;
     });
   };
@@ -163,20 +189,27 @@ export function MediaViewer({
   };
 
   const handlePointerDown = (e: PointerEvent) => {
-    if (scale <= 1 || item.kind !== 'photo') return;
+    if (e.pointerType === 'touch' || scale <= 1 || item.kind !== 'photo') return;
+    setInteracting(true);
     dragStart.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
   };
 
   const handlePointerMove = (e: PointerEvent) => {
-    if (!dragStart.current) return;
-    setPan({
-      x: dragStart.current.px + (e.clientX - dragStart.current.x),
-      y: dragStart.current.py + (e.clientY - dragStart.current.y),
-    });
+    if (!dragStart.current || e.pointerType === 'touch') return;
+    setPan(
+      clampPan(
+        {
+          x: dragStart.current.px + (e.clientX - dragStart.current.x),
+          y: dragStart.current.py + (e.clientY - dragStart.current.y),
+        },
+        scale
+      )
+    );
   };
 
   const handlePointerUp = () => {
     dragStart.current = null;
+    setInteracting(false);
   };
 
   const handleTouchStart = (e: TouchEvent) => {
@@ -191,11 +224,24 @@ export function MediaViewer({
       pinchStartDist.current = Math.hypot(dx, dy);
       pinchStartScale.current = scale;
       touchStartX.current = null;
+      touchPanStart.current = null;
+      setInteracting(true);
       setSwipeDx(0);
+      return;
+    }
+    if (e.touches.length === 1 && scale > 1 && item.kind === 'photo') {
+      touchPanStart.current = {
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
+        px: pan.x,
+        py: pan.y,
+      };
+      setInteracting(true);
       return;
     }
     if (e.touches.length === 1 && scale === 1) {
       touchStartX.current = e.touches[0]?.clientX ?? null;
+      setInteracting(true);
       setSwipeDx(0);
     }
   };
@@ -209,19 +255,49 @@ export function MediaViewer({
         4,
         Math.max(1, pinchStartScale.current * (dist / pinchStartDist.current))
       );
-      setScale(next);
-      if (next <= 1) setPan({ x: 0, y: 0 });
+      applyScale(next);
+      return;
+    }
+    if (e.touches.length === 1 && scale > 1 && touchPanStart.current) {
+      setPan(
+        clampPan(
+          {
+            x: touchPanStart.current.px + (e.touches[0].clientX - touchPanStart.current.x),
+            y: touchPanStart.current.py + (e.touches[0].clientY - touchPanStart.current.y),
+          },
+          scale
+        )
+      );
       return;
     }
     if (e.touches.length === 1 && scale === 1 && touchStartX.current !== null) {
       const dx = e.touches[0].clientX - touchStartX.current;
-      // Clamp visual swipe distance so it feels light and crisp
       setSwipeDx(Math.max(-180, Math.min(180, dx)));
     }
   };
 
   const handleTouchEnd = (e: TouchEvent) => {
     pinchStartDist.current = null;
+    touchPanStart.current = null;
+    setInteracting(false);
+
+    if (e.touches.length === 0 && e.changedTouches.length === 1 && item.kind === 'photo') {
+      const now = Date.now();
+      const moved =
+        touchStartX.current !== null
+          ? Math.abs((e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current)
+          : 0;
+      if (moved < 12 && now - lastTapTime.current < 280) {
+        lastTapTime.current = 0;
+        touchStartX.current = null;
+        setSwipeDx(0);
+        if (scale > 1) resetZoom();
+        else applyScale(2.5);
+        return;
+      }
+      if (moved < 12) lastTapTime.current = now;
+    }
+
     if (touchStartX.current === null || scale > 1) {
       setSwipeDx(0);
       return;
@@ -340,47 +416,50 @@ export function MediaViewer({
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
         >
-          {item.kind === 'video' ? (
-            <video
-              key={item.id}
-              class="viewerMedia"
-              controls
-              controlsList={guestMode ? 'nodownload' : undefined}
-              disablePictureInPicture={guestMode}
-              autoPlay
-              playsInline
-              poster={thumbSrc}
-              src={viewSrc}
-              style={
-                swipeDx !== 0
-                  ? {
-                      transform: `translate3d(${swipeDx}px, 0, 0) rotate(${swipeRot}deg)`,
-                      opacity: swipeOpacity,
-                    }
-                  : undefined
-              }
-            />
-          ) : (
-            <img
-              class="viewerMedia"
-              src={photoSrc}
-              alt=""
-              draggable={false}
-              onDblClick={() => (scale > 1 ? resetZoom() : setScale(2.5))}
-              style={{
-                transform:
-                  scale > 1
-                    ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale})`
-                    : `translate3d(${swipeDx}px, 0, 0) rotate(${swipeRot}deg)`,
-                opacity: scale > 1 ? 1 : swipeOpacity,
-                transition:
-                  swipeDx !== 0 || dragStart.current
-                    ? 'none'
-                    : 'transform 0.18s ease-out, opacity 0.18s ease-out',
-                cursor: scale > 1 ? 'grab' : 'zoom-in',
-              }}
-            />
-          )}
+          <div class="viewerViewport" ref={viewportRef}>
+            {item.kind === 'video' ? (
+              <video
+                key={item.id}
+                class="viewerMedia"
+                controls
+                controlsList={guestMode ? 'nodownload' : undefined}
+                disablePictureInPicture={guestMode}
+                autoPlay
+                playsInline
+                poster={thumbSrc}
+                src={viewSrc}
+                style={
+                  swipeDx !== 0
+                    ? {
+                        transform: `translate3d(${swipeDx}px, 0, 0) rotate(${swipeRot}deg)`,
+                        opacity: swipeOpacity,
+                      }
+                    : undefined
+                }
+              />
+            ) : (
+              <img
+                ref={mediaRef}
+                class="viewerMedia"
+                src={photoSrc}
+                alt=""
+                draggable={false}
+                onDblClick={() => (scale > 1 ? resetZoom() : applyScale(2.5))}
+                style={{
+                  transform:
+                    scale > 1
+                      ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale})`
+                      : `translate3d(${swipeDx}px, 0, 0) rotate(${swipeRot}deg)`,
+                  opacity: scale > 1 ? 1 : swipeOpacity,
+                  transition:
+                    interacting || swipeDx !== 0
+                      ? 'none'
+                      : 'transform 0.18s ease-out, opacity 0.18s ease-out',
+                  cursor: scale > 1 ? 'grab' : 'zoom-in',
+                }}
+              />
+            )}
+          </div>
 
           {index > 0 && (
             <button
