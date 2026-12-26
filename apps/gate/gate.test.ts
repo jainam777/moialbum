@@ -11,6 +11,7 @@ describe('PHP 8.x Auth Gate & .htaccess invariants', () => {
     'api/auth.php',
     'api/media.php',
     'api/catalog.php',
+    'api/events.php',
   ];
 
   it.each(phpFiles)('%s has strict_types and balanced braces', async (rel) => {
@@ -39,7 +40,10 @@ describe('PHP 8.x Auth Gate & .htaccess invariants', () => {
       'RewriteRule ^(data/.+|media/.+)$ api/media.php?path=$1 [QSA,L]'
     );
     expect(htaccess).toContain(
-      'RewriteRule ^api/auth/(session|request-otp|verify|logout)$ api/auth.php?action=$1 [QSA,L]'
+      'RewriteRule ^api/auth/(session|request-otp|verify|logout|guest-login)$ api/auth.php?action=$1 [QSA,L]'
+    );
+    expect(htaccess).toContain(
+      'RewriteRule ^api/events$ api/events.php [QSA,L]'
     );
   });
 

@@ -1301,6 +1301,59 @@ select {
   max-width: calc(100vw - 24px);
 }
 
+/* Events & Guest Protection */
+.inviteBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.protectedMedia,
+.protectedMedia img,
+.protectedMedia video {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.viewerShielded .viewerMedia {
+  filter: blur(28px) brightness(0.15);
+}
+
+.watermarkOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  overflow: hidden;
+  opacity: 0.22;
+}
+
+.watermarkOverlay span {
+  transform: rotate(-22deg);
+  font-size: clamp(0.85rem, 2.5vw, 1.25rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
+}
+
+@media print {
+  .protectedMedia {
+    display: none !important;
+  }
+}
+
 /* Tablet & Desktop (min-width mobile-first) */
 @media (min-width: 640px) {
   .hideSm {

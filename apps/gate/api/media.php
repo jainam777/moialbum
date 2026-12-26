@@ -25,6 +25,43 @@ if (!preg_match($allowedPattern, $relPath)) {
     exit;
 }
 
+// Guest session isolation: block data/*, media/original/*, ?download=1, and any item not in the guest's Event
+$isGuest = ($session['role'] ?? 'family') === 'guest';
+if ($isGuest) {
+    if (
+        str_starts_with($relPath, 'data/') ||
+        str_starts_with($relPath, 'media/original/') ||
+        (isset($_GET['download']) && $_GET['download'] === '1')
+    ) {
+        http_response_code(403);
+        exit;
+    }
+
+    if (!preg_match('#^media/(?:thumb|view)/([a-f0-9]+)\.(?:webp|mp4)$#i', $relPath, $m)) {
+        http_response_code(403);
+        exit;
+    }
+    $requestedId = $m[1];
+    $eventId = (string) ($session['eventId'] ?? '');
+    $eventsPath = $baseDir . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'events.json';
+    $events = is_file($eventsPath) ? json_decode((string) file_get_contents($eventsPath), true) : null;
+    if (!is_array($events) || !isset($events[$eventId])) {
+        http_response_code(403);
+        exit;
+    }
+    $ev = $events[$eventId];
+    $exp = $ev['expiresAt'] ?? null;
+    if ($exp !== null && (int) $exp < time() * 1000) {
+        http_response_code(403);
+        exit;
+    }
+    $allowedIds = array_column(is_array($ev['items'] ?? null) ? $ev['items'] : [], 'id');
+    if (!in_array($requestedId, $allowedIds, true)) {
+        http_response_code(403);
+        exit;
+    }
+}
+
 $targetPath = $baseDir . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relPath);
 $realTarget = realpath($targetPath);
 $realData = realpath($baseDir . DIRECTORY_SEPARATOR . 'data');
@@ -67,8 +104,8 @@ header('Content-Type: ' . $contentType);
 header('Accept-Ranges: bytes');
 header('X-Content-Type-Options: nosniff');
 
-if ($relPath === 'data/version.json') {
-    header('Cache-Control: no-cache');
+if ($isGuest || $relPath === 'data/version.json') {
+    header('Cache-Control: no-cache, no-store, must-revalidate');
 } else {
     header('Cache-Control: private, max-age=31536000, immutable');
 }

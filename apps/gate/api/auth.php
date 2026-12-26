@@ -46,6 +46,8 @@ if ($action === 'session' && $method === 'GET') {
     }
     json_response(200, [
         'authenticated' => true,
+        'role' => $session['role'] ?? 'family',
+        'eventId' => $session['eventId'] ?? null,
         'email' => $session['email'] ?? '',
         'familyName' => $session['familyName'] ?? '',
     ]);
@@ -164,6 +166,56 @@ if ($action === 'verify' && $method === 'POST') {
         'authenticated' => true,
         'email' => $email,
         'familyName' => $familyName,
+    ]);
+}
+
+if ($action === 'guest-login' && $method === 'POST') {
+    $body = read_json_body();
+    $eventId = trim((string) ($body['eventId'] ?? ''));
+    $guestName = trim((string) ($body['guestName'] ?? ''));
+    $passcode = trim((string) ($body['passcode'] ?? ''));
+
+    if ($eventId === '' || $guestName === '' || $passcode === '') {
+        json_response(400, ['error' => 'Your Name and Event Passcode are required.']);
+    }
+
+    $secret = $env['SESSION_SECRET'] ?? '';
+    if ($secret === '') {
+        json_response(500, ['error' => 'Server session secret is not configured.']);
+    }
+
+    $eventsPath = $baseDir . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'events.json';
+    $events = is_file($eventsPath) ? json_decode((string) file_get_contents($eventsPath), true) : null;
+    if (!is_array($events) || !isset($events[$eventId])) {
+        json_response(404, ['error' => 'Event not found.']);
+    }
+
+    $ev = $events[$eventId];
+    $exp = $ev['expiresAt'] ?? null;
+    if ($exp !== null && (int) $exp < time() * 1000) {
+        json_response(403, ['error' => 'This event link has expired.']);
+    }
+
+    if (!password_verify($passcode, (string) ($ev['passcodeHash'] ?? ''))) {
+        json_response(403, ['error' => 'Invalid event passcode.']);
+    }
+
+    $token = moialbum_sign_session([
+        'role' => 'guest',
+        'eventId' => $eventId,
+        'email' => '',
+        'familyName' => $guestName,
+        'iat' => time(),
+        'exp' => time() + 86400 * 7, // 7-day guest session
+    ], $secret);
+
+    moialbum_set_session_cookie($token, 86400 * 7);
+
+    json_response(200, [
+        'authenticated' => true,
+        'role' => 'guest',
+        'eventId' => $eventId,
+        'familyName' => $guestName,
     ]);
 }
 

@@ -1,5 +1,7 @@
 export interface AuthSession {
   authenticated: boolean;
+  role?: 'family' | 'guest';
+  eventId?: string | null;
   email?: string;
   familyName?: string;
 }
@@ -40,6 +42,20 @@ export async function verifyOtp(
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, otp, familyName }),
+  });
+  return parseJson<AuthSession>(res);
+}
+
+export async function guestLogin(
+  eventId: string,
+  guestName: string,
+  passcode: string
+): Promise<AuthSession> {
+  const res = await fetch('api/auth/guest-login', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventId, guestName, passcode }),
   });
   return parseJson<AuthSession>(res);
 }

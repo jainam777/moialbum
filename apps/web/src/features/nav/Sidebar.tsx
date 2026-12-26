@@ -1,3 +1,4 @@
+import type { AlbumEvent } from '@moialbum/schema';
 import type { CollectionGroup, CollectionWithCount } from '../../core/collections.js';
 import { IconClose, IconEdit, IconPlus } from '../../ui/Icons.js';
 import { Logo } from '../../ui/Logo.js';
@@ -10,14 +11,19 @@ interface SidebarProps {
   groups: CollectionGroup[];
   activeType: string | null;
   activeCollectionId: string | null;
+  activeEventId: string | null;
+  events: AlbumEvent[];
   peopleInActiveAlbum: CollectionWithCount[];
   selectedPersonIds: string[];
   duplicateCount: number;
   onSelectAll: () => void;
   onSelectType: (type: string) => void;
   onSelectCollection: (type: string, id: string) => void;
+  onSelectEvent: (eventId: string) => void;
   onSelectPerson: (personId: string) => void;
   onSelectAlbumPerson: (personId: string) => void;
+  onOpenCreateEvent: () => void;
+  onOpenEditEvent: (ev: AlbumEvent) => void;
   onOpenCreateCategory: () => void;
   onOpenEditCategory: (type: string, label: string) => void;
   onOpenCreateCollection: (type: string, categoryLabel: string) => void;
@@ -32,14 +38,19 @@ export function Sidebar({
   groups,
   activeType,
   activeCollectionId,
+  activeEventId,
+  events,
   peopleInActiveAlbum,
   selectedPersonIds,
   duplicateCount,
   onSelectAll,
   onSelectType,
   onSelectCollection,
+  onSelectEvent,
   onSelectPerson,
   onSelectAlbumPerson,
+  onOpenCreateEvent,
+  onOpenEditEvent,
   onOpenCreateCategory,
   onOpenEditCategory,
   onOpenCreateCollection,
@@ -49,6 +60,7 @@ export function Sidebar({
   const isAll =
     activeType === null &&
     activeCollectionId === null &&
+    activeEventId === null &&
     selectedPersonIds.length === 0;
 
   useScrollLock(open);
@@ -115,6 +127,60 @@ export function Sidebar({
               <span>New Category</span>
             </button>
           </div>
+        </div>
+
+        <div class="sidebarSection">
+          <div class="sideHeadingRow">
+            <span class="sideHeading">Shared Events</span>
+            <button
+              type="button"
+              class="miniIconBtn"
+              title="Create a new shared Event for friends"
+              aria-label="New Event"
+              onClick={() => {
+                onClose();
+                onOpenCreateEvent();
+              }}
+            >
+              <IconPlus />
+            </button>
+          </div>
+          {events.length === 0 ? (
+            <p class="metaText" style={{ padding: '0 10px', margin: 0 }}>
+              No events yet
+            </p>
+          ) : (
+            <div class="sideList">
+              {events.map((ev) => (
+                <div class="sideItemRow" key={ev.id}>
+                  <button
+                    type="button"
+                    class={`sideItem ${activeEventId === ev.id ? 'sideItemActive' : ''}`}
+                    title={`Preview event "${ev.title}"`}
+                    onClick={() => {
+                      onSelectEvent(ev.id);
+                      onClose();
+                    }}
+                  >
+                    <span class="truncate">{ev.title}</span>
+                    <span class="sideCount">{ev.items.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="miniIconBtn sideRowEdit"
+                    title={`Manage / Copy link for "${ev.title}"`}
+                    aria-label={`Manage ${ev.title}`}
+                    onClick={() => {
+                      onClose();
+                      onOpenEditEvent(ev);
+                    }}
+                  >
+                    <IconEdit />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {groups.map((group) => {

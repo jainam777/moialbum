@@ -1,12 +1,14 @@
 import { useState } from 'preact/hooks';
-import type { Collection } from '@moialbum/schema';
+import type { AlbumEvent, Collection } from '@moialbum/schema';
 import { IconClose, IconCopy, IconTag, IconTrash } from '../../ui/Icons.js';
 
 interface BatchBarProps {
   selectedCount: number;
   collections: Collection[];
+  events: AlbumEvent[];
   onCopyTo: (targetColId: string) => void;
   onMoveTo: (targetColId: string) => void;
+  onAddToEvent: (eventId: string) => void;
   onOpenTagPeople: () => void;
   onMarkDuplicate: () => void;
   onDeleteSelected: () => void;
@@ -16,8 +18,10 @@ interface BatchBarProps {
 export function BatchBar({
   selectedCount,
   collections,
+  events,
   onCopyTo,
   onMoveTo,
+  onAddToEvent,
   onOpenTagPeople,
   onMarkDuplicate,
   onDeleteSelected,
@@ -25,10 +29,12 @@ export function BatchBar({
 }: BatchBarProps) {
   const nonPeople = collections.filter((c) => c.type !== 'character');
   const [targetId, setTargetId] = useState(nonPeople[0]?.id ?? '');
+  const [targetEventId, setTargetEventId] = useState(events[0]?.id ?? '');
 
   if (selectedCount === 0) return null;
 
   const effectiveTarget = targetId || nonPeople[0]?.id || '';
+  const effectiveEvent = targetEventId || events[0]?.id || '';
 
   return (
     <div class="batchBar" role="region" aria-label="Selection actions">
@@ -79,6 +85,34 @@ export function BatchBar({
             title="Move selected items to target album"
           >
             Move
+          </button>
+        </div>
+      )}
+
+      {events.length > 0 && (
+        <div class="batchControls">
+          <select
+            class="selectCtrl batchSelect"
+            aria-label="Target event"
+            title="Choose event"
+            value={effectiveEvent}
+            onChange={(e) =>
+              setTargetEventId((e.target as HTMLSelectElement).value)
+            }
+          >
+            {events.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                Event: {ev.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            class="btn"
+            onClick={() => effectiveEvent && onAddToEvent(effectiveEvent)}
+            title="Share selected photos in this Event"
+          >
+            + Event
           </button>
         </div>
       )}

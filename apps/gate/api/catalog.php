@@ -17,6 +17,12 @@ if ($session === null) {
     exit;
 }
 
+if (($session['role'] ?? 'family') === 'guest') {
+    http_response_code(403);
+    echo json_encode(['error' => 'Guests cannot access or edit the family catalog.']);
+    exit;
+}
+
 $dataDir = $baseDir . DIRECTORY_SEPARATOR . 'data';
 if (!is_dir($dataDir)) {
     mkdir($dataDir, 0755, true);

@@ -15,6 +15,8 @@ interface MediaViewerProps {
   items: MediaItem[];
   collections: Collection[];
   index: number;
+  guestMode?: boolean;
+  watermarkText?: string;
   onChangeIndex: (next: number) => void;
   onOpenTagPeople: (item: MediaItem) => void;
   onDeleteItem: (item: MediaItem) => void;
@@ -26,6 +28,8 @@ export function MediaViewer({
   items,
   collections,
   index,
+  guestMode = false,
+  watermarkText = '',
   onChangeIndex,
   onOpenTagPeople,
   onDeleteItem,
@@ -46,6 +50,7 @@ export function MediaViewer({
   const [swipeDx, setSwipeDx] = useState(0);
   const [infoOpen, setInfoOpen] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
+  const [shielded, setShielded] = useState(false);
 
   const touchStartX = useRef<number | null>(null);
   const pinchStartDist = useRef<number | null>(null);
@@ -56,6 +61,33 @@ export function MediaViewer({
 
   // Lock background page scroll while viewer is open (reference-counted)
   useScrollLock(true);
+
+  // Guest mode screenshot / focus-loss deterrence shield
+  useEffect(() => {
+    if (!guestMode) return;
+    const hide = () => setShielded(true);
+    const show = () => {
+      if (document.visibilityState === 'visible') setShielded(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'PrintScreen') {
+        setShielded(true);
+        setTimeout(() => setShielded(false), 1500);
+      }
+    };
+    window.addEventListener('blur', hide);
+    window.addEventListener('focus', show);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') hide();
+      else show();
+    });
+    window.addEventListener('keyup', onKey);
+    return () => {
+      window.removeEventListener('blur', hide);
+      window.removeEventListener('focus', show);
+      window.removeEventListener('keyup', onKey);
+    };
+  }, [guestMode]);
 
   // Reset zoom/pan/swipe when changing item
   useEffect(() => {
@@ -227,7 +259,13 @@ export function MediaViewer({
   const swipeOpacity = 1 - Math.min(0.35, Math.abs(swipeDx) / 420);
 
   return (
-    <div class="viewer" role="dialog" aria-modal="true" aria-label="Media viewer">
+    <div
+      class={`viewer ${guestMode ? 'protectedMedia' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Media viewer"
+      onContextMenu={guestMode ? (e) => e.preventDefault() : undefined}
+    >
       <header class="viewerBar">
         <div class="viewerMeta">
           <span class="viewerCounter">
@@ -285,7 +323,7 @@ export function MediaViewer({
 
       <div class="viewerBody">
         <div
-          class="viewerStage"
+          class={`viewerStage ${shielded ? 'viewerShielded' : ''}`}
           onWheel={handleWheel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -300,6 +338,8 @@ export function MediaViewer({
               key={item.id}
               class="viewerMedia"
               controls
+              controlsList={guestMode ? 'nodownload' : undefined}
+              disablePictureInPicture={guestMode}
               autoPlay
               playsInline
               poster={thumbSrc}
@@ -354,6 +394,14 @@ export function MediaViewer({
             >
               ›
             </button>
+          )}
+
+          {guestMode && watermarkText && (
+            <div class="watermarkOverlay" aria-hidden="true">
+              <span>{watermarkText}</span>
+              <span>{watermarkText}</span>
+              <span>{watermarkText}</span>
+            </div>
           )}
         </div>
 
@@ -422,59 +470,61 @@ export function MediaViewer({
           ‹
         </button>
 
-        <div class="viewerBottomCenter">
-          <button
-            type="button"
-            class="vBtn"
-            onClick={() => onOpenTagPeople(item)}
-            aria-label="Tag people"
-            title="Tag people in this image"
-          >
-            <IconTag />
-            <span class="hideSm">Tag</span>
-          </button>
+        {!guestMode && (
+          <div class="viewerBottomCenter">
+            <button
+              type="button"
+              class="vBtn"
+              onClick={() => onOpenTagPeople(item)}
+              aria-label="Tag people"
+              title="Tag people in this image"
+            >
+              <IconTag />
+              <span class="hideSm">Tag</span>
+            </button>
 
-          <button
-            type="button"
-            class="vBtn"
-            onClick={handleShare}
-            aria-label="Share"
-            title="Share image link (Checkout MoiAlbum)"
-          >
-            <IconShare />
-            <span class="hideSm">{shareToast ?? 'Share'}</span>
-          </button>
+            <button
+              type="button"
+              class="vBtn"
+              onClick={handleShare}
+              aria-label="Share"
+              title="Share image link (Checkout MoiAlbum)"
+            >
+              <IconShare />
+              <span class="hideSm">{shareToast ?? 'Share'}</span>
+            </button>
 
-          <button
-            type="button"
-            class={`vBtn ${infoOpen ? 'vBtnActive' : ''}`}
-            onClick={() => setInfoOpen((v) => !v)}
-            aria-label="Details"
-            title="Toggle media details & tags"
-          >
-            <IconInfo />
-          </button>
+            <button
+              type="button"
+              class={`vBtn ${infoOpen ? 'vBtnActive' : ''}`}
+              onClick={() => setInfoOpen((v) => !v)}
+              aria-label="Details"
+              title="Toggle media details & tags"
+            >
+              <IconInfo />
+            </button>
 
-          <a
-            class="vBtn vBtnAccent"
-            href={originalHref}
-            download={`moialbum-${item.id}${item.originalExt}`}
-            title="Download GPS-stripped original file"
-          >
-            <IconDownload />
-            <span>{formatBytes(item.originalBytes)}</span>
-          </a>
+            <a
+              class="vBtn vBtnAccent"
+              href={originalHref}
+              download={`moialbum-${item.id}${item.originalExt}`}
+              title="Download GPS-stripped original file"
+            >
+              <IconDownload />
+              <span>{formatBytes(item.originalBytes)}</span>
+            </a>
 
-          <button
-            type="button"
-            class="vBtn vBtnDanger"
-            onClick={() => onDeleteItem(item)}
-            aria-label="Delete image"
-            title="Delete image permanently"
-          >
-            <IconTrash />
-          </button>
-        </div>
+            <button
+              type="button"
+              class="vBtn vBtnDanger"
+              onClick={() => onDeleteItem(item)}
+              aria-label="Delete image"
+              title="Delete image permanently"
+            >
+              <IconTrash />
+            </button>
+          </div>
+        )}
 
         <button
           type="button"

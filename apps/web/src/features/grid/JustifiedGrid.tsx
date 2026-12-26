@@ -15,6 +15,7 @@ interface JustifiedGridProps {
   items: MediaItem[];
   sections?: LayoutSection[] | null;
   density?: GridDensity;
+  guestMode?: boolean;
   selectedIds?: string[];
   onToggleSelect?: (id: string) => void;
   onToggleSelectGroup?: (ids: string[]) => void;
@@ -42,6 +43,7 @@ export function JustifiedGrid({
   items,
   sections = null,
   density = 'comfortable',
+  guestMode = false,
   selectedIds = [],
   onToggleSelect,
   onToggleSelectGroup,
@@ -140,7 +142,10 @@ export function JustifiedGrid({
   }
 
   return (
-    <div class="gridShell">
+    <div
+      class={`gridShell ${guestMode ? 'protectedMedia' : ''}`}
+      onContextMenu={guestMode ? (e) => e.preventDefault() : undefined}
+    >
       <div
         ref={containerRef}
         class={`gridCanvas ${hasSelection ? 'gridSelecting' : ''}`}
@@ -188,13 +193,17 @@ export function JustifiedGrid({
                 role="button"
                 tabIndex={0}
                 class={`tile ${isSelected ? 'tileSelected' : ''}`}
-                onTouchStart={() => {
-                  longPressed.current = false;
-                  longPressTimer.current = window.setTimeout(() => {
-                    longPressed.current = true;
-                    onToggleSelect?.(tile.item.id);
-                  }, 380);
-                }}
+                onTouchStart={
+                  guestMode
+                    ? undefined
+                    : () => {
+                        longPressed.current = false;
+                        longPressTimer.current = window.setTimeout(() => {
+                          longPressed.current = true;
+                          onToggleSelect?.(tile.item.id);
+                        }, 380);
+                      }
+                }
                 onTouchMove={() => {
                   if (longPressTimer.current) {
                     clearTimeout(longPressTimer.current);
@@ -245,20 +254,23 @@ export function JustifiedGrid({
                   height={tile.h}
                   decoding="async"
                   loading="lazy"
+                  draggable={false}
                   alt=""
                 />
-                <button
-                  type="button"
-                  class={`selectCheck ${isSelected ? 'selectCheckOn' : ''}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleSelect?.(tile.item.id);
-                  }}
-                  aria-label={isSelected ? 'Deselect item' : 'Select item'}
-                  title={isSelected ? 'Deselect' : 'Select'}
-                >
-                  {isSelected ? '✓' : ''}
-                </button>
+                {!guestMode && (
+                  <button
+                    type="button"
+                    class={`selectCheck ${isSelected ? 'selectCheckOn' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleSelect?.(tile.item.id);
+                    }}
+                    aria-label={isSelected ? 'Deselect item' : 'Select item'}
+                    title={isSelected ? 'Deselect' : 'Select'}
+                  >
+                    {isSelected ? '✓' : ''}
+                  </button>
+                )}
                 {tile.item.kind === 'video' && (
                   <span class="videoBadge">
                     ▶ {formatDuration(tile.item.duration ?? 0)}

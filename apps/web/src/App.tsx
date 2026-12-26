@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { Catalog, CatalogEdits, MediaKind } from '@moialbum/schema';
+import type { AlbumEvent, Catalog, CatalogEdits, MediaItem, MediaKind } from '@moialbum/schema';
 import { getSession, logout, type AuthSession } from './adapters/authClient.js';
 import { fetchCatalogEdits, saveCatalogEdits } from './adapters/editsClient.js';
+import {
+  deleteEvent,
+  fetchEventView,
+  listEvents,
+  saveEvent,
+} from './adapters/eventsClient.js';
 import { clearOfflineData } from './adapters/idbCache.js';
 import {
   bootCatalog,
@@ -28,10 +34,12 @@ import {
   upsertCustomCollection,
 } from './core/edits.js';
 import { AuthGate } from './features/auth/AuthGate.js';
+import { GuestGate } from './features/auth/GuestGate.js';
 import { BatchBar } from './features/collections/BatchBar.js';
 import { FilterBar } from './features/collections/FilterBar.js';
 import { DuplicatesModal } from './features/duplicates/DuplicatesModal.js';
 import { JustifiedGrid } from './features/grid/JustifiedGrid.js';
+import { EventModal } from './features/modals/EventModal.js';
 import {
   ManageModal,
   type ManageModalState,
@@ -40,6 +48,7 @@ import { TagPeopleModal } from './features/modals/TagPeopleModal.js';
 import { Navbar } from './features/nav/Navbar.js';
 import { Sidebar } from './features/nav/Sidebar.js';
 import { MediaViewer } from './features/viewer/MediaViewer.js';
+import { Logo } from './ui/Logo.js';
 
 function getInitialTheme(): 'light' | 'dark' {
   try {
@@ -60,6 +69,10 @@ export function App() {
   const [manageModal, setManageModal] = useState<ManageModalState | null>(null);
   const [manageError, setManageError] = useState<string | null>(null);
   const [tagTargetIds, setTagTargetIds] = useState<string[] | null>(null);
+  const [events, setEvents] = useState<AlbumEvent[]>([]);
+  const [guestEvent, setGuestEvent] = useState<AlbumEvent | null>(null);
+  const [eventModal, setEventModal] = useState<{ open: boolean; event: AlbumEvent | null } | null>(null);
+  const [activeEventId, setActiveEventId] = useState<string | null>(null);
   const [savingEdits, setSavingEdits] = useState(false);
   const [toast, setToast] = useState<{ msg: string; isError: boolean } | null>(
     null
@@ -98,6 +111,10 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (eventModal) {
+        setEventModal(null);
+        return;
+      }
       if (tagTargetIds) {
         setTagTargetIds(null);
         return;
@@ -126,6 +143,7 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    eventModal,
     tagTargetIds,
     manageModal,
     dupsOpen,
@@ -219,6 +237,16 @@ export function App() {
   useEffect(() => {
     if (!session?.authenticated) {
       setBaseCatalog(null);
+      setGuestEvent(null);
+      return;
+    }
+
+    if (session.role === 'guest' && session.eventId) {
+      fetchEventView(session.eventId)
+        .then(setGuestEvent)
+        .catch((err) =>
+          setError(err instanceof Error ? err.message : 'Unable to load event.')
+        );
       return;
     }
 
@@ -235,6 +263,7 @@ export function App() {
     };
 
     fetchCatalogEdits().then(setEdits).catch(() => {});
+    listEvents().then(setEvents).catch(() => {});
 
     bootCatalog((_version, nextCatalog, updated) => {
       setBaseCatalog(nextCatalog);
@@ -302,6 +331,11 @@ export function App() {
 
   const visibleItems = useMemo(() => {
     if (!catalog) return [];
+    if (activeEventId) {
+      const ev = events.find((e) => e.id === activeEventId);
+      const idSet = new Set(ev?.items.map((i) => i.id) ?? []);
+      return catalog.items.filter((i) => idSet.has(i.id));
+    }
     return filterMediaItems(catalog, {
       collectionId: activeCollectionId,
       typeFilter: activeType,
@@ -313,6 +347,8 @@ export function App() {
     });
   }, [
     catalog,
+    activeEventId,
+    events,
     activeCollectionId,
     activeType,
     kindFilter,
@@ -323,12 +359,23 @@ export function App() {
 
   // Bifurcate into album sections when browsing All Memories or a Category
   const albumSections = useMemo(() => {
-    if (!catalog || activeCollectionId || selectedPersonIds.length > 0) {
+    if (
+      !catalog ||
+      activeEventId ||
+      activeCollectionId ||
+      selectedPersonIds.length > 0
+    ) {
       return null;
     }
     const secs = groupItemsByAlbumSections(visibleItems, catalog.collections);
     return secs.length > 1 ? secs : null;
-  }, [catalog, activeCollectionId, selectedPersonIds.length, visibleItems]);
+  }, [
+    catalog,
+    activeEventId,
+    activeCollectionId,
+    selectedPersonIds.length,
+    visibleItems,
+  ]);
 
   const orderedItems = useMemo(
     () =>
@@ -338,6 +385,9 @@ export function App() {
 
   const viewTitle = useMemo(() => {
     if (!catalog) return 'All Memories';
+    if (activeEventId) {
+      return `Event: ${events.find((e) => e.id === activeEventId)?.title ?? 'Event'}`;
+    }
     const base = activeCollectionId
       ? catalog.collections.find((c) => c.id === activeCollectionId)?.title ??
         'Album'
@@ -593,6 +643,36 @@ export function App() {
     );
   };
 
+  const handleAddToEvent = async (eventId: string) => {
+    if (!catalog || selectedIds.length === 0) return;
+    const ev = events.find((e) => e.id === eventId);
+    if (!ev) return;
+
+    const map = new Map(ev.items.map((i) => [i.id, i]));
+    for (const id of selectedIds) {
+      const item = catalog.items.find((i) => i.id === id);
+      if (item) {
+        map.set(item.id, {
+          id: item.id,
+          kind: item.kind,
+          w: item.w,
+          h: item.h,
+          takenAt: item.takenAt,
+          ...(item.duration !== undefined ? { duration: item.duration } : {}),
+        });
+      }
+    }
+    const updated = await saveEvent({
+      id: ev.id,
+      title: ev.title,
+      expiresAt: ev.expiresAt,
+      items: Array.from(map.values()),
+    });
+    setEvents((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+    setSelectedIds([]);
+    notify(`Added ${selectedIds.length} item(s) to "${ev.title}".`);
+  };
+
   const handleClearOffline = async () => {
     await clearOfflineData();
     navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_CACHE' });
@@ -608,6 +688,11 @@ export function App() {
     setViewerIndex(null);
   };
 
+  const eventQueryId =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('event')
+      : null;
+
   if (session === null) {
     return (
       <main class="authWrap">
@@ -617,7 +702,66 @@ export function App() {
   }
 
   if (!session.authenticated) {
+    if (eventQueryId) {
+      return <GuestGate eventId={eventQueryId} onAuthenticated={setSession} />;
+    }
     return <AuthGate onAuthenticated={setSession} />;
+  }
+
+  if (session.role === 'guest') {
+    const guestItems: MediaItem[] = (guestEvent?.items ?? []).map((i) => ({
+      ...i,
+      thumbHash: new Uint8Array(0),
+      originalExt: '',
+      originalBytes: 0,
+      collections: [],
+    }));
+    const wmText = `${session.familyName || 'Guest'} · ${guestEvent?.title || 'MoiAlbum'}`;
+
+    return (
+      <div class="appShell protectedMedia">
+        <header class="navbar">
+          <div class="navLeft">
+            <Logo size={26} />
+            <span class="pillBadge">{guestEvent?.title ?? 'Event'}</span>
+          </div>
+          <div class="navRight" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span class="metaText hideSm">{session.familyName}</span>
+            <button type="button" class="btn" onClick={handleLogout}>
+              Exit
+            </button>
+          </div>
+        </header>
+
+        <main class="mainContent">
+          {error && <p class="empty errorMsg">{error}</p>}
+          {!error && !guestEvent && <p class="empty">Loading event…</p>}
+          {guestEvent && (
+            <JustifiedGrid
+              items={guestItems}
+              density="comfortable"
+              guestMode={true}
+              onSelect={setViewerIndex}
+            />
+          )}
+        </main>
+
+        {guestEvent && viewerIndex !== null && guestItems[viewerIndex] && (
+          <MediaViewer
+            items={guestItems}
+            collections={[]}
+            index={viewerIndex}
+            guestMode={true}
+            watermarkText={wmText}
+            onChangeIndex={setViewerIndex}
+            onOpenTagPeople={() => {}}
+            onDeleteItem={() => {}}
+            onToggleTag={() => {}}
+            onClose={() => setViewerIndex(null)}
+          />
+        )}
+      </div>
+    );
   }
 
   const peopleCols =
@@ -666,12 +810,15 @@ export function App() {
             groups={groups}
             activeType={activeType}
             activeCollectionId={activeCollectionId}
+            activeEventId={activeEventId}
+            events={events}
             peopleInActiveAlbum={peopleInActiveAlbum}
             selectedPersonIds={selectedPersonIds}
             duplicateCount={duplicateGroups.length}
             onSelectAll={() => {
               setActiveType(null);
               setActiveCollectionId(null);
+              setActiveEventId(null);
               setSelectedPersonIds([]);
               setSelectedIds([]);
               setViewerIndex(null);
@@ -679,6 +826,7 @@ export function App() {
             onSelectType={(t) => {
               setActiveType(t);
               setActiveCollectionId(null);
+              setActiveEventId(null);
               setSelectedPersonIds([]);
               setSelectedIds([]);
               setViewerIndex(null);
@@ -686,6 +834,15 @@ export function App() {
             onSelectCollection={(t, id) => {
               setActiveType(t);
               setActiveCollectionId(id);
+              setActiveEventId(null);
+              setSelectedPersonIds([]);
+              setSelectedIds([]);
+              setViewerIndex(null);
+            }}
+            onSelectEvent={(evId) => {
+              setActiveType(null);
+              setActiveCollectionId(null);
+              setActiveEventId(evId);
               setSelectedPersonIds([]);
               setSelectedIds([]);
               setViewerIndex(null);
@@ -693,6 +850,7 @@ export function App() {
             onSelectPerson={(pid) => {
               setActiveType(null);
               setActiveCollectionId(null);
+              setActiveEventId(null);
               setSelectedPersonIds([pid]);
               setSelectedIds([]);
               setViewerIndex(null);
@@ -701,6 +859,14 @@ export function App() {
               setSelectedPersonIds([pid]);
               setSelectedIds([]);
               setViewerIndex(null);
+            }}
+            onOpenCreateEvent={() => {
+              setSidebarOpen(false);
+              setEventModal({ open: true, event: null });
+            }}
+            onOpenEditEvent={(ev) => {
+              setSidebarOpen(false);
+              setEventModal({ open: true, event: ev });
             }}
             onOpenCreateCategory={() => {
               setSidebarOpen(false);
@@ -806,8 +972,10 @@ export function App() {
         <BatchBar
           selectedCount={selectedIds.length}
           collections={catalog.collections}
+          events={events}
           onCopyTo={handleCopyTo}
           onMoveTo={handleMoveTo}
+          onAddToEvent={handleAddToEvent}
           onOpenTagPeople={() => setTagTargetIds(selectedIds)}
           onMarkDuplicate={handleMarkDuplicate}
           onDeleteSelected={() =>
@@ -817,6 +985,31 @@ export function App() {
             })
           }
           onClear={() => setSelectedIds([])}
+        />
+      )}
+
+      {eventModal?.open && (
+        <EventModal
+          event={eventModal.event}
+          onSave={async (payload) => {
+            const saved = await saveEvent(payload);
+            setEvents((prev) => {
+              const exists = prev.some((e) => e.id === saved.id);
+              return exists
+                ? prev.map((e) => (e.id === saved.id ? saved : e))
+                : [...prev, saved];
+            });
+            setEventModal({ open: true, event: saved });
+            notify(`Saved event "${saved.title}".`);
+          }}
+          onDelete={async (id) => {
+            await deleteEvent(id);
+            setEvents((prev) => prev.filter((e) => e.id !== id));
+            if (activeEventId === id) setActiveEventId(null);
+            setEventModal(null);
+            notify('Event deleted.');
+          }}
+          onClose={() => setEventModal(null)}
         />
       )}
 

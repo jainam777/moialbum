@@ -65,6 +65,23 @@ export interface CatalogEdits {
   manualDuplicateGroups: string[][];
 }
 
+export interface EventItemMeta {
+  id: string;
+  kind: MediaKind;
+  w: number;
+  h: number;
+  takenAt: number;
+  duration?: number;
+}
+
+export interface AlbumEvent {
+  id: string;
+  title: string;
+  createdAt: number;
+  expiresAt: number | null;
+  items: EventItemMeta[];
+}
+
 export interface Catalog {
   schemaVersion: 1;
   generatedAt: number;
